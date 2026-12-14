@@ -1,0 +1,58 @@
+import { ApiError, api } from './api'
+
+type Started = { id: string; chunk_size: number }
+type Progress = { received: number; ready: boolean }
+
+const wait = (ms: number) => new Promise((done) => setTimeout(done, ms))
+
+/**
+ * Send a file in small pieces, so a lost connection never means starting a large video again.
+ * Cancelling, or any lasting problem, removes what was sent.
+ */
+export async function uploadFile(
+  file: File,
+  about: { course: string; topic?: string; kind: 'recording' | 'reference'; duration_seconds?: number },
+  onProgress: (fraction: number) => void,
+  signal: AbortSignal,
+) {
+  const { id, chunk_size } = await api.post<Started>('/materials/', { ...about, file_name: file.name, size: file.size })
+  try {
+    let sent = 0
+    let failures = 0
+    for (let ready = false; !ready; ) {
+      signal.throwIfAborted()
+      try {
+        const piece = file.slice(sent, sent + chunk_size)
+        const answer = await api.put<Progress>(`/materials/${id}/chunk/?offset=${sent}`, new Blob([piece]))
+        sent = answer.received
+        ready = answer.ready
+        failures = 0
+        onProgress(sent / file.size)
+      } catch (error) {
+        const passing = error instanceof ApiError && (error.status === 0 || error.status >= 500)
+        if (!passing || ++failures > 5) throw error
+        await wait(1000 * 2 ** failures)
+      }
+    }
+  } catch (error) {
+    await api.delete(`/materials/${id}/`).catch(() => {}) // the server also clears it after a day
+    throw error
+  }
+}
+
+/** Length of a video in whole seconds, or 0 when this browser cannot read it. */
+export function videoLength(file: File): Promise<number> {
+  return new Promise((done) => {
+    const video = document.createElement('video')
+    const finish = (seconds: number) => {
+      clearTimeout(timer)
+      URL.revokeObjectURL(video.src)
+      done(Number.isFinite(seconds) ? Math.round(seconds) : 0)
+    }
+    const timer = setTimeout(() => finish(0), 5000)
+    video.preload = 'metadata'
+    video.onloadedmetadata = () => finish(video.duration)
+    video.onerror = () => finish(0)
+    video.src = URL.createObjectURL(file)
+  })
+}

@@ -1,0 +1,15 @@
+/* Letters for certificates. A browser fetches one only when a certificate uses it. */
+@import "@fontsource/playfair-display/latin-400.css";
+@import "@fontsource/playfair-display/latin-700.css";
+@import "@fontsource/cormorant-garamond/latin-400.css";
+@import "@fontsource/cormorant-garamond/latin-700.css";
+@import "@fontsource/cinzel/latin-400.css";
+@import "@fontsource/cinzel/latin-700.css";
+@import "@fontsource/merriweather/latin-400.css";
+@import "@fontsource/merriweather/latin-700.css";
+@import "@fontsource/montserrat/latin-400.css";
+@import "@fontsource/montserrat/latin-700.css";
+@import "@fontsource/great-vibes/latin-400.css";
+@import "@fontsource/dancing-script/latin-400.css";
+@import "@fontsource/dancing-script/latin-700.css";
+@import "@fontsource/pirata-one/latin-400.css";

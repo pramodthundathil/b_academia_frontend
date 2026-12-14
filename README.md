@@ -1,0 +1,19 @@
+# B Academia web app (React + TypeScript)
+
+Where academies sign in. Super Admins use the Django panel at http://localhost:8000/panel/.
+
+    npm install
+    npm run dev       # http://localhost:5173, needs Django running on port 8000
+    npm run build
+
+`/api` is passed on to Django, so there is no CORS to set up. Use `API_URL` for another address.
+
+| Folder | Holds |
+|---|---|
+| `src/app` | Start-up |
+| `src/routes` | Every screen and the permission it needs |
+| `src/features` | The screens, by area |
+| `src/components` | Shared parts: `DataList` (all lists), `Form`, `Shell`, `nav` (the menu) |
+| `src/lib` | API client, Redux store, sign-in session, formatting |
+
+In production, set `WEB_URL` in Django's environment: invite and password emails link to it.

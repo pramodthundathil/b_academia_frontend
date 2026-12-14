@@ -1,0 +1,115 @@
+@import "@fontsource/inter/latin-400.css";
+@import "@fontsource/inter/latin-500.css";
+@import "@fontsource/inter/latin-600.css";
+@import "@fontsource/poppins/latin-600.css";
+@import "@fontsource/poppins/latin-700.css";
+@import "tailwindcss";
+@import "./tokens.css";
+
+@theme inline {
+  --color-brand: var(--brand);
+  --color-on-brand: var(--on-brand);
+  --color-violet: var(--violet);
+  --color-coral: var(--coral);
+  --color-link: var(--violet-ink);
+  --color-lilac: var(--lilac);
+  --color-brand-soft: color-mix(in srgb, var(--brand) 9%, white);
+  --color-ink: var(--ink);
+  --color-ink-2: var(--ink-2);
+  --color-line: var(--line);
+  --color-canvas: var(--bg);
+  --color-ok: var(--ok);
+  --color-ok-bg: var(--ok-bg);
+  --color-warn: var(--warn);
+  --color-warn-bg: var(--warn-bg);
+  --color-bad: var(--bad);
+  --color-bad-bg: var(--bad-bg);
+  --color-neutral: var(--neutral);
+  --color-neutral-bg: var(--neutral-bg);
+  --radius-card: var(--radius);
+  --shadow-card: 0 1px 2px rgb(23 20 43 / 0.04), 0 10px 24px -16px rgb(74 38 217 / 0.18);
+  --shadow-pop: 0 2px 6px rgb(23 20 43 / 0.06), 0 18px 48px -12px rgb(40 20 120 / 0.28);
+  --font-sans: var(--font-body);
+  --font-display: var(--font-display);
+}
+
+/* Each academy's own colours replace these after sign-in. */
+:root { --brand: var(--violet); --on-brand: #fff; }
+
+@layer base {
+  body { background: var(--bg); color: var(--ink); font-size: 14px; line-height: 1.5; -webkit-font-smoothing: antialiased; }
+  h1, h2, h3 { font-family: var(--font-display); font-weight: 600; text-wrap: balance; }
+  h1 { letter-spacing: -0.02em; line-height: 1.25; }
+  button, select, a, summary { cursor: pointer; }
+  button:disabled { cursor: not-allowed; }
+  :focus-visible { outline: 2px solid var(--violet); outline-offset: 2px; }
+  dialog { margin: auto; }
+  dialog::backdrop { background: rgb(23 20 43 / 0.45); backdrop-filter: blur(3px); }
+  ::selection { background: var(--lilac); color: var(--violet-ink); }
+}
+
+@utility btn { @apply inline-flex min-h-11 items-center justify-center gap-2 rounded-xl px-4 font-medium whitespace-nowrap transition active:translate-y-px disabled:cursor-not-allowed disabled:opacity-55 sm:min-h-10; }
+
+@layer components {
+  .card { @apply rounded-card border border-line bg-white p-5 shadow-card; }
+  .btn-main { @apply btn bg-brand text-on-brand shadow-card hover:brightness-95; }
+  .btn-plain { @apply btn border border-line bg-white hover:border-violet/40 hover:bg-canvas; }
+  .btn-bad { @apply btn bg-bad text-white hover:brightness-95; }
+  .btn-icon { @apply inline-flex size-10 shrink-0 items-center justify-center rounded-xl text-ink-2 transition hover:bg-lilac hover:text-link; }
+  .card-link { @apply rounded-card border border-line bg-white p-5 shadow-card transition hover:-translate-y-0.5 hover:border-violet/50 hover:shadow-pop; }
+  .input { @apply min-h-11 w-full rounded-xl border border-line bg-white px-3.5 py-2 text-ink transition placeholder:text-ink-2 hover:border-violet/40 focus:border-violet focus:ring-4 focus:ring-violet/10 focus:outline-none sm:min-h-10; }
+  .input[aria-invalid='true'] { @apply border-bad; }
+  select.input { appearance: none; padding-right: 2.25rem; background: #fff url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='%235e5a72'%3E%3Cpath d='M12 15.500 5.500 9 7 7.500l5 5 5-5L18.500 9z'/%3E%3C/svg%3E") no-repeat right 0.7rem center / 1.1rem; }
+  .link { @apply font-medium text-link hover:underline; }
+  .crumb { @apply mb-2 inline-flex items-center gap-1 font-medium text-ink-2 hover:text-link; }
+  /* The corner cut from the stem of the B. */
+  .notch { clip-path: polygon(32% 0, 100% 0, 100% 100%, 0 100%, 0 32%); @apply rounded-xl; }
+  /* A row of choices, one of them on. */
+  .pills { @apply flex max-w-full gap-1 overflow-x-auto rounded-xl border border-line bg-white p-1; scrollbar-width: none; }
+  .pill { @apply flex min-h-9 items-center gap-2 rounded-lg px-3 font-medium whitespace-nowrap text-ink-2 transition hover:text-ink aria-[current]:bg-brand-soft aria-[current]:text-ink; }
+  .shade { @apply animate-pulse rounded-lg bg-line/80; }
+}
+
+.rise { animation: rise 0.25s ease-out; }
+@keyframes rise { from { opacity: 0; transform: translateY(8px); } }
+
+/* A thin line across the top while anything loads. It waits a moment, so quick loads show nothing. */
+.busy { position: fixed; inset: 0 0 auto; z-index: 60; height: 3px; overflow: hidden; opacity: 0; animation: show 0.2s 0.25s forwards; }
+.busy::after { content: ''; display: block; height: 100%; width: 40%; border-radius: 9px; background: linear-gradient(90deg, var(--violet), var(--coral)); animation: slide 1s infinite ease-in-out; }
+@keyframes slide { from { transform: translateX(-100%); } to { transform: translateX(260%); } }
+@keyframes show { to { opacity: 1; } }
+
+@media (prefers-reduced-motion: reduce) {
+  *, ::before, ::after { animation-duration: 0.01ms !important; animation-iteration-count: 1 !important; transition-duration: 0.01ms !important; }
+}
+
+/* On phones each table row becomes a small card. */
+@media (max-width: 639px) {
+  .list thead { display: none; }
+  .list tr { display: block; padding: 14px 16px; }
+  .list td { display: flex; justify-content: space-between; gap: 16px; padding: 3px 0; text-align: right; }
+  .list td::before { content: attr(data-label); color: var(--ink-2); flex: none; }
+  .list td:first-child { text-align: left; padding-bottom: 6px; }
+  .list td:first-child::before { content: none; }
+}
+
+/* Formatted text, both while editing it and where students read it. */
+:is(.rich, .ck.ck-content) { overflow-wrap: anywhere; }
+:is(.rich, .ck.ck-content) > * + * { margin-top: 0.75em; }
+:is(.rich, .ck.ck-content) h2 { font-size: 1.25rem; }
+:is(.rich, .ck.ck-content) h3, :is(.rich, .ck.ck-content) h4 { font-size: 1.05rem; }
+:is(.rich, .ck.ck-content) ul { list-style: disc; padding-left: 1.5em; }
+:is(.rich, .ck.ck-content) ol { list-style: decimal; padding-left: 1.5em; }
+:is(.rich, .ck.ck-content) li > ul, :is(.rich, .ck.ck-content) li > ol { margin: 0; }
+:is(.rich, .ck.ck-content) a { color: var(--violet-ink); text-decoration: underline; }
+:is(.rich, .ck.ck-content) blockquote { border-left: 3px solid var(--line); padding-left: 1em; color: var(--ink-2); font-style: normal; }
+:is(.rich, .ck.ck-content) pre { overflow-x: auto; border: 0; border-radius: 8px; background: var(--ink); color: #fff; padding: 0.75em 1em; font-size: 13px; }
+:is(.rich, .ck.ck-content) hr { border-color: var(--line); margin-block: 1em; }
+:is(.rich, .ck.ck-content) figure.table { overflow-x: auto; margin-inline: 0; }
+:is(.rich, .ck.ck-content) td, :is(.rich, .ck.ck-content) th { border: 1px solid var(--line); padding: 0.4em 0.6em; }
+:is(.rich, .ck.ck-content) th { background: var(--bg); text-align: left; font-weight: 600; }
+
+/* CKEditor in the app's own colours. */
+:root { --ck-border-radius: 10px; --ck-color-base-border: var(--line); --ck-color-toolbar-border: var(--line); --ck-color-focus-border: var(--violet); --ck-z-default: 20; --ck-z-panel: 60; }
+.ck.ck-editor__editable.ck-content { min-height: 10rem; padding: 0.5rem 1rem; font-family: var(--font-body); font-size: 14px; color: var(--ink); }
+.editor-small .ck.ck-editor__editable.ck-content { min-height: 6rem; }

@@ -1,0 +1,26 @@
+:root {
+  /* Brand */
+  --violet: #6c47ff;
+  --coral: #ff7a93;
+  --stage-gradient: linear-gradient(135deg, #8b6bff 0%, #4a26d9 100%);
+  --violet-ink: #4a26d9;
+  --lilac: #efeaff;
+  /* Neutrals */
+  --ink: #17142b;
+  --ink-2: #5e5a72;
+  --line: #e7e4f0;
+  --bg: #f6f5fa;
+  --surface: #fff;
+  /* Status (shared with B FIT) */
+  --ok: #12703f;      --ok-bg: #e4f5ea;
+  --warn: #8a5200;    --warn-bg: #fff3d1;
+  --bad: #b3261e;     --bad-bg: #fdeae8;
+  --neutral: #5e5a72; --neutral-bg: #efedf5;
+  /* Shape & layout */
+  --radius: 18px;
+  --side: 256px;
+  --side-small: 80px;
+  /* Type */
+  --font-display: "Poppins", system-ui, sans-serif;
+  --font-body: "Inter", system-ui, sans-serif;
+}
