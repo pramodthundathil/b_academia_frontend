@@ -6,11 +6,12 @@ import { Player } from '../../components/Player'
 import { StateMark } from '../../components/Progress'
 import { RichText } from '../../components/RichText'
 import { toast } from '../../components/toast'
-import { Loaded } from '../../components/ui'
+import { Badge, Loaded } from '../../components/ui'
 import { api } from '../../lib/api'
-import { refreshWhere, useFresh } from '../../lib/query'
+import { when } from '../../lib/format'
+import { refreshWhere, useApi, useFresh } from '../../lib/query'
 import { useMe } from '../../lib/session'
-import type { LearnMaterial, LearnSubject, LearnTopicDetail } from '../../lib/types'
+import type { LearnMaterial, LearnSubject, LearnTopicDetail, MyLiveClass, Page, ReadingProgress, ReadingUpdate } from '../../lib/types'
 import { FileList } from '../courses/FileList'
 import { useCourse } from './LearnLayout'
 import { SubjectWork } from './SubjectWork'
@@ -120,7 +121,39 @@ function Topic({ courseId, topicId, subject }: { courseId: string; topicId: stri
         )}
       </nav>
       <SubjectWork courseId={courseId} subjectId={subject.id} />
+      <TopicLiveClasses courseId={courseId} topicId={topicId} />
     </article>
+  )
+}
+
+function TopicLiveClasses({ courseId, topicId }: { courseId: string; topicId: string }) {
+  const { data } = useApi<Page<MyLiveClass>>(`/learn/courses/${courseId}/live-classes/?topic=${topicId}&page_size=20`)
+  const items = data?.results.filter((lc) => lc.status !== 'cancelled') ?? []
+  if (!items.length) return null
+  return (
+    <section className="card mt-6">
+      <h2 className="text-lg">Live classes for this topic</h2>
+      <ul className="mt-3 divide-y divide-line">
+        {items.map((lc) => (
+          <li key={lc.id} className="flex flex-wrap items-center justify-between gap-3 py-3">
+            <div className="min-w-0">
+              <p className="font-medium break-words">{lc.title}</p>
+              <p className="text-xs text-ink-2">
+                {when(lc.scheduled_at)} ({lc.duration_minutes} min)
+              </p>
+            </div>
+            <div className="flex items-center gap-2">
+              <Badge value={lc.status} />
+              {lc.can_attend && (
+                <Link to={`/learn/${courseId}/live/${lc.id}`} className={lc.can_join ? 'btn-main' : 'btn-plain'}>
+                  {lc.can_join ? 'Join live class' : lc.recording ? 'Watch recording' : 'Open'}
+                </Link>
+              )}
+            </div>
+          </li>
+        ))}
+      </ul>
+    </section>
   )
 }
 
@@ -160,12 +193,20 @@ function Content({ courseId, topic, lesson }: { courseId: string; topic: LearnTo
       await refresh()
     }
   }
+  const read = async (m: LearnMaterial, update: ReadingUpdate) => {
+    const progress = await api.post<ReadingProgress>(`/learn/materials/${m.id}/read/`, update)
+    if (progress.completed && !done.has(m.id)) {
+      finished(m)
+      await refresh()
+    }
+    return progress
+  }
 
   const mark = (m: LearnMaterial) =>
     done.has(m.id) ? (
       <span className="text-xs font-medium text-ok">Done</span>
     ) : (
-      m.is_required && topic.is_required && <span className="text-xs font-medium text-warn">{m.kind === 'recording' ? 'Watch to complete' : 'Open to complete'}</span>
+      m.is_required && topic.is_required && <span className="text-xs font-medium text-warn">{m.kind === 'recording' ? 'Watch to complete' : m.view === 'pdf' ? 'Read to complete' : 'Open to complete'}</span>
     )
   // Notes for another video show only beside that one.
   const related = files.filter((m) => video && m.related_video === video.id)
@@ -241,13 +282,13 @@ function Content({ courseId, topic, lesson }: { courseId: string; topic: LearnTo
           {related.length > 0 && (
             <section>
               <h2 className="text-base">For this video</h2>
-              <FileList materials={related} note={mark} onOpen={opened} />
+              <FileList materials={related} note={mark} onOpen={opened} onRead={read} />
             </section>
           )}
           {general.length > 0 && (
             <section>
               {related.length > 0 && <h2 className="text-base">For this topic</h2>}
-              <FileList materials={general} note={mark} onOpen={opened} />
+              <FileList materials={general} note={mark} onOpen={opened} onRead={read} />
             </section>
           )}
           {shown === 0 && <p className="text-ink-2">{video ? 'No materials for this topic.' : 'Nothing has been added to this topic yet.'}</p>}

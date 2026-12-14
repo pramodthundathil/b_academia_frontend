@@ -2,11 +2,12 @@ import type { ReactNode } from 'react'
 import { Link, useParams } from 'react-router'
 import { Icon } from '../../components/icons'
 import { Bar, Ring } from '../../components/Progress'
-import { Empty, Panel } from '../../components/ui'
-import { clock, date, when, words } from '../../lib/format'
+import { Badge, Empty, Panel } from '../../components/ui'
+import { clock, date, money, when, words } from '../../lib/format'
 import { useApi } from '../../lib/query'
-import type { LearnSubject, MyAssignmentRow, MyExam, Page } from '../../lib/types'
+import type { LearnSubject, MyAssignmentRow, MyExam, MyLiveClass, Page } from '../../lib/types'
 import { useCourse } from './LearnLayout'
+import { StudentPayButton } from './StudentPayButton'
 import { AssignmentChip, ExamChip, examNext } from './work'
 
 export default function LearnCoursePage() {
@@ -59,6 +60,7 @@ export default function LearnCoursePage() {
         )}
       </div>
       <aside className="space-y-6">
+        <LiveClasses courseId={id!} />
         <ToDo courseId={id!} />
         <Exams courseId={id!} />
         <p className="flex items-center gap-2 px-1 text-ink-2">
@@ -70,6 +72,30 @@ export default function LearnCoursePage() {
 }
 
 function SubjectCard({ subject: s, number, to }: { subject: LearnSubject; number: number; to: string }) {
+  if (s.has_access === false) {
+    return (
+      <div className="card flex flex-col bg-neutral-bg">
+        <div className="flex items-start justify-between gap-3">
+          <div className="flex items-start gap-4">
+            <span className="notch flex size-11 shrink-0 items-center justify-center bg-line font-display text-lg font-semibold text-ink-2">
+              {number}
+            </span>
+            <div className="min-w-0">
+              <h3 className="text-base break-words">{s.title}</h3>
+              {s.description && <p className="mt-1 line-clamp-2 text-ink-2">{words(s.description)}</p>}
+            </div>
+          </div>
+          <Badge value={s.payment_status ?? 'pending'} />
+        </div>
+        <div className="mt-auto flex flex-wrap items-center justify-between gap-3 pt-5">
+          <p className="text-sm text-ink-2">
+            {s.amount ? `Pay ${money(s.amount)} to unlock this subject.` : 'Payment required to unlock.'}
+          </p>
+          {s.subject_access_id && <StudentPayButton subjectAccessId={s.subject_access_id} amount={s.amount} />}
+        </div>
+      </div>
+    )
+  }
   const n = s.lessons.length
   return (
     <Link to={to} className="card-link flex flex-col">
@@ -92,6 +118,27 @@ function SubjectCard({ subject: s, number, to }: { subject: LearnSubject; number
         </p>
       </div>
     </Link>
+  )
+}
+
+function LiveClasses({ courseId }: { courseId: string }) {
+  const { data } = useApi<Page<MyLiveClass>>(`/learn/courses/${courseId}/live-classes/?page_size=4`)
+  const active = data?.results.filter((lc) => lc.status === 'live' || lc.status === 'scheduled') ?? []
+  if (!active.length) return null
+  return (
+    <Panel title="Live classes" icon="video" action={<Link to={`/learn/${courseId}/live`} className="link">See all</Link>}>
+      <ul className="divide-y divide-line">
+        {active.slice(0, 3).map((lc) => (
+          <Row
+            key={lc.id}
+            to={`/learn/${courseId}/live/${lc.id}`}
+            title={lc.title}
+            note={`${lc.lesson_title} · ${when(lc.scheduled_at)}`}
+            chip={lc.is_locked ? <Badge value="ended">Closed</Badge> : <Badge value={lc.status} />}
+          />
+        ))}
+      </ul>
+    </Panel>
   )
 }
 

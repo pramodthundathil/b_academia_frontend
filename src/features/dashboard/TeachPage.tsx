@@ -51,7 +51,7 @@ function Waiting() {
         </List>
       )}
       {!!times?.count && (
-        <List title="Asking for an exam time" icon="clock" count={times.count}>
+        <List title="Exam reschedule requests" icon="clock" count={times.count}>
           {times.results.map((a) => (
             <Who key={a.id} name={a.student} to={`/courses/${a.course_id}/exams/${a.exam_id}?view=students`} note={`${a.exam}, ${when(a.wanted_at)}`} />
           ))}
@@ -80,6 +80,7 @@ function CourseCard({ course: c }: { course: Course }) {
   const to = `/courses/${c.id}`
   const links: ([string, string, IconName] | false)[] = [
     ['Curriculum', to, 'layers'],
+    can('live.view') && ['Live classes', `${to}?tab=live`, 'video'],
     can('progress.view_students') && ['Students', `${to}?tab=students`, 'users'],
     can('assignment.view') && ['Assignments', `${to}?tab=assignments`, 'pencil'],
     can('exam.view') && ['Exams', `${to}?tab=exams`, 'exam'],

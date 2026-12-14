@@ -15,6 +15,7 @@ export default function PaymentsPage() {
             name: 'method',
             label: 'Paid by',
             options: [
+              { value: 'razorpay', label: 'Razorpay' },
               { value: 'cash', label: 'Cash' },
               { value: 'upi', label: 'UPI' },
               { value: 'card', label: 'Card' },
@@ -25,7 +26,7 @@ export default function PaymentsPage() {
         columns={[
           {
             head: 'Student',
-            cell: (p) => <Who name={p.student} to={`/enrollments/${p.enrollment_id}`} note={p.course} />,
+            cell: (p) => <Who name={p.student} to={`/enrollments/${p.enrollment_id}`} note={p.subject ? `${p.course} · ${p.subject}` : p.course} />,
           },
           { head: 'Date', sort: 'paid', cell: (p) => date(p.paid_at) },
           { head: 'Paid by', cell: (p) => <Badge value="none">{p.method_label}</Badge> },

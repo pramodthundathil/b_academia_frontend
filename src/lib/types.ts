@@ -17,6 +17,8 @@ export type Me = {
     primary_color: string
     secondary_color: string
     trial_days_left: number | null
+    razorpay_key_id?: string
+    razorpay_configured?: boolean
   }
   academies: AcademyOption[]
 }
@@ -96,6 +98,7 @@ export type Material = {
   duration_seconds: number
   /** How to show it: video, pdf, image, audio, text. Empty means download only. */
   view: string
+  progress?: Watched | null
   link: string
   mine: boolean
   by: string
@@ -129,6 +132,11 @@ export type LearnSubject = Count & {
   id: string
   title: string
   description: string
+  is_sequential?: boolean
+  has_access?: boolean
+  payment_status?: string
+  subject_access_id?: string
+  amount?: string
   percent: number
   lessons_done: number
   lessons: LearnLesson[]
@@ -146,7 +154,13 @@ export type LearnCourse = CourseTree & {
   access_expires_at: string
   materials: Material[]
 }
-export type Watched = { percent: number; position: number; ranges: [number, number][]; completed: boolean }
+export type ReadingProgress = { reading_seconds: number; bookmarked: boolean; completed: boolean }
+export type Watched = ReadingProgress & {
+  percent: number
+  position: number
+  ranges: [number, number][]
+}
+export type ReadingUpdate = { seconds?: number; bookmarked?: boolean; complete?: boolean }
 export type LearnMaterial = Material & { progress: Watched | null }
 export type LearnTopicDetail = Topic & { materials: LearnMaterial[] }
 export type MyCourse = Enrollment & { description: string; percent: number; last_active: string | null }
@@ -178,6 +192,8 @@ export type StudentTree = CourseTree & { student: string; course: string; course
 export type StudentPlan = {
   id: string
   course: string
+  subject: string | null
+  subject_title: string
   name: string
   type: string
   type_label: string
@@ -190,6 +206,8 @@ export type Payment = {
   id: string
   student: string
   course: string
+  subject: string
+  subject_id: string | null
   enrollment_id: string
   amount: string
   currency: string
@@ -201,6 +219,19 @@ export type Payment = {
 
 export type MyPayment = Pick<Payment, 'id' | 'course' | 'amount' | 'currency' | 'method_label' | 'reference' | 'paid_at'>
 
+export type SubjectAccess = {
+  id: string
+  subject_id: string
+  subject: string
+  plan_id: string
+  plan: string
+  amount: string
+  payment_status: 'free' | 'pending' | 'paid' | 'waived'
+  has_access: boolean
+  subscription_valid_until: string | null
+  granted_at: string | null
+}
+
 export type Enrollment = {
   id: string
   student: string
@@ -210,12 +241,16 @@ export type Enrollment = {
   course_id: string
   plan: string
   plan_price: string
+  currency: string
   recurring: boolean
   status: string
+  access_scope: 'course' | 'subjects'
+  payment_status: 'free' | 'pending' | 'partial' | 'paid' | 'waived'
   has_access: boolean
   starts_at: string
   access_expires_at: string
   subscription_valid_until: string | null
+  subject_accesses: SubjectAccess[]
   created_at: string
 }
 export type EnrollmentDetail = Enrollment & {
@@ -268,12 +303,15 @@ export type Invoice = {
 }
 
 export type AcademySettings = {
+  id: string
   name: string
   timezone: string
   legal_name: string
   gstin: string
   billing_address: string
   state: string
+  razorpay_key_id: string
+  razorpay_configured: boolean
   states: Option[]
 }
 export type Branding = {
@@ -343,6 +381,7 @@ export type Exam = {
   pass_percentage: number
   max_attempts: number
   needs_approval: boolean
+  reattend_wait_days: number
   is_published: boolean
   questions_count: number
   total_marks: string
@@ -351,17 +390,38 @@ export type Exam = {
   taken: number
 }
 export type ExamDetail = Exam & { questions: Question[] }
+export type ExamActivity = {
+  id: string
+  action: string
+  action_label: string
+  attempt_id: string | null
+  actor: string
+  note: string
+  details: Record<string, unknown>
+  created_at: string
+}
+export type ExamActivityRow = ExamActivity & {
+  student: string
+  enrollment_id: string
+  exam: string
+  exam_id: string
+}
 export type AttemptRow = {
   id: string
   student: string
   exam: string
   exam_id: string
   course_id: string
-  status: 'requested' | 'approved' | 'declined' | 'started' | 'submitted' | 'marked'
+  status: 'requested' | 'approved' | 'declined' | 'missed' | 'started' | 'submitted' | 'marked'
   wanted_at: string | null
   note: string
+  is_reschedule: boolean
+  is_reattend: boolean
+  rescheduled_at: string | null
+  reschedule_count: number
   opens_at: string | null
   closes_at: string | null
+  missed_at: string | null
   reply: string
   started_at: string | null
   submitted_at: string | null
@@ -379,7 +439,7 @@ export type Answered = Omit<Question, 'correct'> & {
   got?: string | null
   comment?: string
 }
-export type AttemptDetail = AttemptRow & { questions: Answered[] }
+export type AttemptDetail = AttemptRow & { questions: Answered[]; activities?: ExamActivity[] }
 
 // --- the same, as one student sees them
 export type MyAssignmentRow = {
@@ -411,15 +471,22 @@ export type MyExam = {
   needs_approval: boolean
   questions_count: number
   total_marks: string
-  state: 'locked' | 'open' | 'request' | 'requested' | 'declined' | 'scheduled' | 'ready' | 'missed' | 'in_progress' | 'awaiting' | 'finished'
+  state: 'locked' | 'open' | 'request' | 'requested' | 'declined' | 'scheduled' | 'ready' | 'missed' | 'cooldown' | 'in_progress' | 'awaiting' | 'finished'
   /** Lessons to finish first. */
   missing: { id: string; title: string; subject: string; state: State }[]
   can_start: boolean
   can_request: boolean
+  can_reschedule: boolean
+  can_reattend: boolean
+  reattend_wait_days: number
+  last_attended_at: string | null
+  reattend_available_at: string | null
+  reattend_wait_seconds: number
   used: number
   attempt: MyAttempt | null
   best: MyAttempt | null
   last: MyAttempt | null
+  activities: ExamActivity[]
 }
 export type MyPaper = MyAttempt & { exam: string; exam_id: string; instructions: string; seconds_left: number; questions: Answered[] }
 export type Score = { marks: number; out_of: number; percent: number; grade: string }
@@ -489,3 +556,93 @@ export type CertificateLayout = {
 export type CertificateLook = { layout: CertificateLayout; images: Record<string, string> }
 export type CertificateDesign = CertificateLook & { starters: { name: string; layout: CertificateLayout }[] }
 export type CertificateImage = { id: string; kind: string; file_name: string; link: string }
+
+// --- live classes & notifications
+export type LiveClassStatus = 'scheduled' | 'live' | 'ended' | 'cancelled'
+export type LiveClass = {
+  id: string
+  course: string
+  course_title: string
+  subject: string
+  subject_title: string
+  lesson: string
+  lesson_title: string
+  topic: string | null
+  topic_title: string
+  title: string
+  description: string
+  scheduled_at: string
+  duration_minutes: number
+  status: LiveClassStatus
+  host_name: string
+  room_name: string
+  jitsi_domain: string
+  meeting_url: string
+  started_at: string | null
+  ended_at: string | null
+  cancelled_at: string | null
+  attended_count: number
+  recording: Material | null
+  created_at: string
+}
+export type JitsiConfig = {
+  domain: string
+  room_name: string
+  meeting_url: string
+  jwt: string
+  display_name: string
+  email: string
+  is_moderator: boolean
+}
+export type LiveAttendanceStatus = 'joined' | 'present' | 'left_early' | 'absent' | 'not_joined'
+export type LiveAttendanceRow = {
+  id: string
+  enrollment_id: string
+  student_id: string
+  student: string
+  student_email: string
+  status: LiveAttendanceStatus
+  joined_at: string | null
+  left_at: string | null
+  duration_seconds: number
+}
+export type MyLiveClass = {
+  id: string
+  course: string
+  course_title: string
+  subject: string
+  subject_title: string
+  lesson: string
+  lesson_title: string
+  topic: string | null
+  topic_title: string
+  title: string
+  description: string
+  scheduled_at: string
+  duration_minutes: number
+  status: LiveClassStatus
+  host_name: string
+  started_at: string | null
+  ended_at: string | null
+  can_attend: boolean
+  is_locked: boolean
+  lock_reason: string
+  can_join: boolean
+  room_name: string
+  meeting_url: string
+  recording: Material | null
+  attendance: { status: LiveAttendanceStatus; joined_at: string; left_at: string | null; duration_seconds: number } | null
+}
+export type MyLiveClassDetail = MyLiveClass & { jitsi: JitsiConfig | null }
+export type AppNotification = {
+  id: string
+  kind: 'live_class' | 'general'
+  title: string
+  body: string
+  link: string
+  scheduled_at: string | null
+  live_class_id: string | null
+  read_at: string | null
+  created_at: string
+}
+export type NotificationPage = Page<AppNotification> & { unread_count: number }

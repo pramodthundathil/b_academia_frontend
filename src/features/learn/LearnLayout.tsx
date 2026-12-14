@@ -8,6 +8,7 @@ import type { LearnCourse, MyCourse, Page } from '../../lib/types'
 
 const TABS: [part: string, label: string, icon: IconName][] = [
   ['', 'Lessons', 'layers'],
+  ['live', 'Live classes', 'video'],
   ['assignments', 'Assignments', 'pencil'],
   ['exams', 'Exams', 'exam'],
   ['progress', 'My progress', 'chart'],

@@ -8,6 +8,7 @@ import { Avatar, Logo, Mark } from './Brand'
 import { Footer } from './Footer'
 import { Icon } from './icons'
 import { Menu } from './Menu'
+import { NotificationsMenu } from './NotificationsMenu'
 import type { Group, Item } from './nav'
 import { hasTopMenu, isHere, useBottom, useNav, useShortcuts } from './nav'
 import { SubNavPlace } from './SubNav'
@@ -169,7 +170,7 @@ export function Shell() {
       )}
 
       <div className="sticky top-0 z-30">
-        <header className="border-b border-line bg-white/95 backdrop-blur">
+        <header className="relative z-20 border-b border-line bg-white/95 backdrop-blur">
           <div className="mx-auto flex h-16 max-w-7xl items-center gap-3 px-4 sm:px-6 lg:px-8">
             <Link to="/" aria-label="B Academia, home" className={top ? '' : 'lg:hidden'}>
               <Mark className={top ? 'size-9 lg:hidden' : 'size-9'} />
@@ -193,6 +194,7 @@ export function Shell() {
                 ))}
               </Menu>
             )}
+            <NotificationsMenu />
             <Menu right plain name={`Account: ${me.user.full_name}`} className="rounded-full p-0.5 hover:bg-canvas" label={<Avatar name={me.user.full_name} />}>
               <div className="flex items-center gap-3 px-3 py-2">
                 <Avatar name={me.user.full_name} />
@@ -211,7 +213,7 @@ export function Shell() {
             </Menu>
           </div>
         </header>
-        <div ref={setPlace} />
+        <div ref={setPlace} className="relative z-10" />
       </div>
 
       {open && (

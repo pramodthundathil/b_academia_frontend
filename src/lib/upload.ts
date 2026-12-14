@@ -5,24 +5,20 @@ type Progress = { received: number; ready: boolean }
 
 const wait = (ms: number) => new Promise((done) => setTimeout(done, ms))
 
-/**
- * Send a file in small pieces, so a lost connection never means starting a large video again.
- * Cancelling, or any lasting problem, removes what was sent.
- */
-export async function uploadFile(
+async function sendChunks(
+  id: string,
+  chunkSize: number,
   file: File,
-  about: { course: string; topic?: string; kind: 'recording' | 'reference'; duration_seconds?: number },
   onProgress: (fraction: number) => void,
   signal: AbortSignal,
 ) {
-  const { id, chunk_size } = await api.post<Started>('/materials/', { ...about, file_name: file.name, size: file.size })
   try {
     let sent = 0
     let failures = 0
     for (let ready = false; !ready; ) {
       signal.throwIfAborted()
       try {
-        const piece = file.slice(sent, sent + chunk_size)
+        const piece = file.slice(sent, sent + chunkSize)
         const answer = await api.put<Progress>(`/materials/${id}/chunk/?offset=${sent}`, new Blob([piece]))
         sent = answer.received
         ready = answer.ready
@@ -38,6 +34,39 @@ export async function uploadFile(
     await api.delete(`/materials/${id}/`).catch(() => {}) // the server also clears it after a day
     throw error
   }
+}
+
+/**
+ * Send a file in small pieces, so a lost connection never means starting a large video again.
+ * Cancelling, or any lasting problem, removes what was sent.
+ */
+export async function uploadFile(
+  file: File,
+  about: { course: string; topic?: string; kind: 'recording' | 'reference'; duration_seconds?: number },
+  onProgress: (fraction: number) => void,
+  signal: AbortSignal,
+) {
+  const { id, chunk_size } = await api.post<Started>('/materials/', { ...about, file_name: file.name, size: file.size })
+  await sendChunks(id, chunk_size, file, onProgress, signal)
+}
+
+/** Upload and save a live class recording directly to the live class and its topic. */
+export async function uploadLiveRecording(
+  liveClassId: string,
+  file: File,
+  title: string,
+  durationSeconds: number,
+  onProgress: (fraction: number) => void,
+  signal: AbortSignal,
+) {
+  const { id, chunk_size } = await api.post<Started>(`/live-classes/${liveClassId}/recording/`, {
+    title,
+    file_name: file.name,
+    size: file.size,
+    duration_seconds: durationSeconds,
+  })
+  await sendChunks(id, chunk_size, file, onProgress, signal)
+  return id
 }
 
 /** Length of a video in whole seconds, or 0 when this browser cannot read it. */

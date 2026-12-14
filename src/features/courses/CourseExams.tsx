@@ -34,7 +34,7 @@ export function CourseExams({ courseId }: { courseId: string }) {
           { head: 'Lessons', cell: (e) => e.lessons.map((l) => l.title).join(', ') },
           { head: 'Questions', cell: (e) => `${e.questions_count}, ${marks(e.total_marks ?? 0)} marks` },
           { head: 'Status', cell: (e) => <Badge value={e.is_published ? 'published' : 'draft'} /> },
-          { head: 'Asking for a time', right: true, cell: (e) => e.requests || '–' },
+          { head: 'Reschedule requests', right: true, cell: (e) => e.requests || '–' },
           { head: 'To mark', right: true, cell: (e) => e.to_mark || '–' },
         ]}
         empty="No exams yet. An exam covers one or more lessons, and opens when a student completes them."

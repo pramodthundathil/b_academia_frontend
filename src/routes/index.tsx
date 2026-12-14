@@ -80,6 +80,8 @@ export const router = createBrowserRouter([
           { index: true, element: page(() => import('../features/learn/LearnCoursePage')) },
           { path: 'subjects/:subjectId', element: page(() => import('../features/learn/SubjectPage')) },
           { path: 'topics/:topicId', element: page(() => import('../features/learn/TopicPage')) },
+          { path: 'live', element: page(() => import('../features/learn/LearnLiveClassesPage')) },
+          { path: 'live/:liveClassId', element: page(() => import('../features/learn/LearnLiveRoomPage')) },
           { path: 'assignments', element: page(() => import('../features/learn/AssignmentsPage')) },
           { path: 'assignments/:assignmentId', element: page(() => import('../features/learn/AssignmentPage')) },
           { path: 'exams', element: page(() => import('../features/learn/ExamsPage')) },
@@ -99,6 +101,7 @@ export const router = createBrowserRouter([
         children: [
           { path: 'students/:enrollmentId', element: page(() => import('../features/courses/StudentProgressPage'), 'progress.view_students') },
           { index: true, element: page(() => import('../features/courses/CoursePage'), 'course.view') },
+          { path: 'live/:liveClassId', element: page(() => import('../features/courses/CourseLiveRoomPage'), 'live.view') },
           { path: 'assignments/:assignmentId', element: page(() => import('../features/work/AssignmentPage'), 'assignment.view') },
           { path: 'submissions/:submissionId', element: page(() => import('../features/work/SubmissionPage'), 'assignment.view') },
           { path: 'exams/:examId', element: page(() => import('../features/work/ExamPage'), 'exam.view') },
@@ -126,3 +129,9 @@ export const router = createBrowserRouter([
     ],
   },
 ])
+
+if (import.meta.hot) {
+  import.meta.hot.accept(() => {
+    import.meta.hot?.invalidate()
+  })
+}
