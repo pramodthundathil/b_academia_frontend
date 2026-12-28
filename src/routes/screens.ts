@@ -7,6 +7,7 @@ export const screens = {
   myCourses: () => import('../features/learn/MyCoursesPage'),
   courses: () => import('../features/courses/CoursesPage'),
   scorecards: () => import('../features/scorecards/ScoreCardsPage'),
+  attendance: () => import('../features/courses/AttendancePage'),
   people: () => import('../features/people/PeoplePage'),
   roles: () => import('../features/people/RolesPage'),
   enrollments: () => import('../features/enrollments/EnrollmentsPage'),
@@ -21,6 +22,7 @@ export const screens = {
 const READY: Record<string, { screen: () => Promise<unknown>; path?: string }> = {
   '/courses': { screen: screens.courses, path: '/courses/' },
   '/scorecards': { screen: screens.scorecards, path: '/scorecards/' },
+  '/attendance': { screen: screens.attendance, path: '/live-classes/?status=ended&ordering=-scheduled' },
   '/students': { screen: screens.people, path: '/students/' },
   '/trainers': { screen: screens.people, path: '/trainers/' },
   '/staff': { screen: screens.people, path: '/staff/' },

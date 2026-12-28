@@ -68,12 +68,29 @@ export const receiving = (page: Page): Promise<Flow> =>
     return flow
   })
 
-/** Nothing more arrives, once packets already on their way are in. */
-export async function stopped(page: Page, what: keyof Flow) {
+/** What each stream brought so far. A browser may drop a stream and start a new one from zero. */
+const streams = (page: Page, what: 'audioPackets' | 'frames'): Promise<Record<string, number>> =>
+  page.evaluate(async (what) => {
+    const found: Record<string, number> = {}
+    for (const [n, p] of (window as unknown as { peers: RTCPeerConnection[] }).peers.entries()) {
+      const lines = p.getTransceivers()
+      if (p.connectionState !== 'connected' || lines[0].direction !== 'recvonly') continue
+      for (const s of (await p.getStats()).values()) {
+        if (s.type !== 'inbound-rtp') continue
+        const line = lines.findIndex((t) => t.mid === s.mid)
+        if (what === 'audioPackets' ? line < 5 : line > 5) found[`${n} ${s.id}`] = what === 'audioPackets' ? s.packetsReceived : (s.framesDecoded ?? 0)
+      }
+    }
+    return found
+  }, what)
+
+/** Nothing more arrives on any stream, once packets already on their way are in. */
+export async function stopped(page: Page, what: 'audioPackets' | 'frames') {
   await page.waitForTimeout(700)
-  const before = (await receiving(page))[what]
+  const before = await streams(page, what)
   await page.waitForTimeout(1500)
-  expect((await receiving(page))[what] - before).toBe(0)
+  const after = await streams(page, what)
+  expect(Object.entries(after).filter(([id, n]) => n > (before[id] ?? 0))).toEqual([])
 }
 
 /** Send from a page as a tampered browser could: straight into its connection, past our buttons. */
@@ -87,7 +104,7 @@ export const cheat = (page: Page, line: number, kind: 'audio' | 'video') =>
     w.sockets.at(-1)!.send(JSON.stringify({ v: 1, type: 'media_state', data: { audio: true, video: true, screen: false } }))
     const sent = async () => [...(await sender.getStats()).values()].find((s) => s.type === 'outbound-rtp')?.packetsSent ?? 0
     const before = await sent()
-    await new Promise((r) => setTimeout(r, 1000))
+    for (let i = 0; i < 50 && (await sent()) - before < 60; i++) await new Promise((r) => setTimeout(r, 100)) // an encoder takes a moment to start
     return (await sent()) - before
   }, { line, kind })
 

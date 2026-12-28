@@ -7,22 +7,20 @@ import { LiveClassroom } from '../../components/liveclass/LiveClassroom'
 import { Player } from '../../components/Player'
 import { RichText } from '../../components/RichText'
 import { act, saved, toast } from '../../components/toast'
-import { Badge, Crumb, Details, Loaded, PageHead, Panel } from '../../components/ui'
+import { Badge, Crumb, Details, Loaded, PageHead } from '../../components/ui'
 import { api, messageOf } from '../../lib/api'
-import { clock, spent, when } from '../../lib/format'
+import { clock, when } from '../../lib/format'
 import { refreshWhere, useApi } from '../../lib/query'
 import { useCan } from '../../lib/session'
-import type { LiveAttendanceRow, LiveClass } from '../../lib/types'
+import type { LiveClass } from '../../lib/types'
 import { uploadLiveRecording, videoLength } from '../../lib/upload'
+import { ClassAttendance } from './ClassAttendance'
 import { LiveClassForm } from './LiveClassForm'
-
-type AttendanceResponse = { results: LiveAttendanceRow[]; count: number }
 
 export default function CourseLiveRoomPage() {
   const { id = '', liveClassId = '' } = useParams()
   const can = useCan()
   const query = useApi<LiveClass>(`/live-classes/${liveClassId}/`)
-  const attendanceQuery = useApi<AttendanceResponse>(can('live.attendance_view') ? `/live-classes/${liveClassId}/attendance/` : null)
 
   const [editing, setEditing] = useState(false)
   const [cancelling, setCancelling] = useState(false)
@@ -307,57 +305,7 @@ export default function CourseLiveRoomPage() {
                 onChange={(e) => void handleManualFile(e, lc)}
               />
 
-              {can('live.attendance_view') && (
-                <Panel
-                  title={`Attendance report (${attendanceQuery.data?.count ?? 0})`}
-                  icon="users"
-                  action={
-                    <button type="button" className="link text-xs" onClick={() => void attendanceQuery.refetch()}>
-                      Refresh
-                    </button>
-                  }
-                >
-                  {!attendanceQuery.data?.results.length ? (
-                    <p className="px-5 py-6 text-sm text-ink-2">No attendance recorded yet.</p>
-                  ) : (
-                    <div className="overflow-x-auto">
-                      <table className="list w-full text-left">
-                        <thead className="border-b border-line text-xs text-ink-2">
-                          <tr>
-                            <th className="px-5 py-3 font-medium">Student</th>
-                            <th className="px-5 py-3 font-medium">Status</th>
-                            <th className="px-5 py-3 font-medium">Joined</th>
-                            <th className="px-5 py-3 font-medium">Left</th>
-                            <th className="px-5 py-3 text-right font-medium">Duration</th>
-                          </tr>
-                        </thead>
-                        <tbody className="divide-y divide-line">
-                          {attendanceQuery.data.results.map((r) => (
-                            <tr key={r.enrollment_id}>
-                              <td className="px-5 py-3">
-                                <span className="font-medium">{r.student}</span>
-                                <span className="block text-xs text-ink-2">{r.student_email}</span>
-                              </td>
-                              <td data-label="Status" className="px-5 py-3">
-                                <Badge value={r.status} />
-                              </td>
-                              <td data-label="Joined" className="px-5 py-3 text-ink-2">
-                                {r.joined_at ? when(r.joined_at) : '–'}
-                              </td>
-                              <td data-label="Left" className="px-5 py-3 text-ink-2">
-                                {r.left_at ? when(r.left_at) : r.joined_at ? 'In session' : '–'}
-                              </td>
-                              <td data-label="Duration" className="px-5 py-3 text-right tabular-nums">
-                                {r.duration_seconds ? spent(r.duration_seconds) : '–'}
-                              </td>
-                            </tr>
-                          ))}
-                        </tbody>
-                      </table>
-                    </div>
-                  )}
-                </Panel>
-              )}
+              {can('live.attendance_view') && <ClassAttendance liveClass={lc} />}
             </div>
 
             <aside className="space-y-6">

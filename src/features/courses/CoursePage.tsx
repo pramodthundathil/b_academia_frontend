@@ -11,6 +11,7 @@ import { EnrollmentList } from '../enrollments/EnrollmentList'
 import { CourseForm } from './CourseForm'
 import { Builder } from './Builder'
 import { CourseAssignments } from './CourseAssignments'
+import { CourseAttendance } from './CourseAttendance'
 import { CourseExams } from './CourseExams'
 import { CourseLiveClasses } from './CourseLiveClasses'
 import { CourseMaterials } from './CourseMaterials'
@@ -67,6 +68,7 @@ export default function CoursePage() {
           {tab === 'curriculum' && <Builder courseId={c.id} />}
           {tab === 'materials' && <CourseMaterials courseId={c.id} />}
           {tab === 'live' && <CourseLiveClasses courseId={c.id} />}
+          {tab === 'attendance' && <CourseAttendance courseId={c.id} />}
           {tab === 'assignments' && <CourseAssignments courseId={c.id} />}
           {tab === 'exams' && <CourseExams courseId={c.id} />}
           {tab === 'plans' && <Plans courseId={c.id} />}

@@ -23,6 +23,7 @@ const STAFF: Group[] = [
       { label: 'Roles', to: '/roles', icon: 'shield', permission: 'role.view' },
     ],
   },
+  { label: 'Reports', items: [{ label: 'Attendance', to: '/attendance', icon: 'clock', permission: 'live.attendance_view' }] },
   {
     label: 'Fees',
     items: [

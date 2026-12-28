@@ -589,6 +589,7 @@ export type LiveClass = {
   ended_at: string | null
   cancelled_at: string | null
   attended_count: number
+  present_count: number
   recording: Material | null
   created_at: string
 }
@@ -603,6 +604,19 @@ export type LiveAttendanceRow = {
   joined_at: string | null
   left_at: string | null
   duration_seconds: number
+  /** How many times they joined. A short loss of connection does not count as leaving. */
+  stays: number
+}
+export type AttendanceStay = { id: string; joined_at: string; left_at: string | null; duration_seconds: number }
+export type CourseAttendanceRow = {
+  id: string
+  student: string
+  student_email: string
+  present: number
+  left_early: number
+  missed: number
+  duration_seconds: number
+  last_joined_at: string | null
 }
 export type MyLiveClass = {
   id: string

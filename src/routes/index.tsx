@@ -94,6 +94,7 @@ export const router = createBrowserRouter([
       },
       { path: 'my-scorecards/:enrollmentId', element: page(() => import('../features/scorecards/MyScoreCardPage')) },
       { path: 'scorecards', element: page(screens.scorecards, 'scorecard.view') },
+      { path: 'attendance', element: page(screens.attendance, 'live.attendance_view') },
       { path: 'scorecards/:id', element: page(() => import('../features/scorecards/ScoreCardPage'), 'scorecard.view') },
       {
         path: 'courses/:id',
