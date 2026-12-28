@@ -24,7 +24,7 @@ const GOODBYE: Record<EndReason, string> = {
 
 async function getAccess(path: string): Promise<RoomAccess> {
   try {
-    return (await api.post<{ native: RoomAccess }>(path)).native
+    return await api.post<RoomAccess>(path)
   } catch (error) {
     // Django said no. Anything else, such as being offline, is worth trying again.
     if (error instanceof ApiError && error.status >= 400 && error.status < 500 && error.status !== 429) throw new Refused(error.message)

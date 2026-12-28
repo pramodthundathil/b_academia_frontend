@@ -137,6 +137,13 @@ test('people on bad networks keep a moving picture, and come back after an outag
   net.cut = false
   await expect(student.getByText('Connecting…')).toHaveCount(0, { timeout: 25_000 })
   await flowing(student, 'frames')
+
+  // The media server tells Django every 30 seconds who is in the room.
+  await expect(async () => {
+    await press(teacher, 'Refresh')
+    await expect(teacher.getByRole('row', { name: /student1@/ })).toContainText('In session', { timeout: 1000 })
+  }).toPass({ timeout: 40_000 })
+  await expect(teacher.getByRole('row', { name: /student2@/ })).toContainText('Not joined')
   net.close()
   teachers.close()
 })

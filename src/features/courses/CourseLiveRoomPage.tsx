@@ -2,7 +2,6 @@ import { useEffect, useRef, useState } from 'react'
 import { useParams } from 'react-router'
 import { FormModal } from '../../components/Form'
 import { Icon } from '../../components/icons'
-import { JitsiRoom } from '../../components/JitsiRoom'
 import { LiveClassroom } from '../../components/liveclass/LiveClassroom'
 import { Player } from '../../components/Player'
 import { RichText } from '../../components/RichText'
@@ -12,7 +11,7 @@ import { api, messageOf } from '../../lib/api'
 import { clock, spent, when } from '../../lib/format'
 import { refreshWhere, useApi } from '../../lib/query'
 import { useCan } from '../../lib/session'
-import type { JitsiConfig, LiveAttendanceRow, LiveClass } from '../../lib/types'
+import type { LiveAttendanceRow, LiveClass } from '../../lib/types'
 import { uploadLiveRecording, videoLength } from '../../lib/upload'
 import { LiveClassForm } from './LiveClassForm'
 
@@ -22,7 +21,6 @@ export default function CourseLiveRoomPage() {
   const { id = '', liveClassId = '' } = useParams()
   const can = useCan()
   const query = useApi<LiveClass>(`/live-classes/${liveClassId}/`)
-  const roomQuery = useApi<JitsiConfig>(can('live.host') && query.data?.engine === 'jitsi' ? `/live-classes/${liveClassId}/room/` : null)
   const attendanceQuery = useApi<AttendanceResponse>(can('live.attendance_view') ? `/live-classes/${liveClassId}/attendance/` : null)
 
   const [editing, setEditing] = useState(false)
@@ -217,12 +215,9 @@ export default function CourseLiveRoomPage() {
             )}
           </PageHead>
 
-          {lc.engine === 'native' && lc.status === 'live' && can('live.host') && (
-            <LiveClassroom joinPath={`/live-classes/${lc.id}/join/`} onClosed={() => void reloadAll()} />
-          )}
-
-          {lc.engine === 'jitsi' && lc.status === 'live' && can('live.host') && (
+          {lc.status === 'live' && can('live.host') && (
             <section className="space-y-4">
+              <LiveClassroom joinPath={`/live-classes/${lc.id}/join/`} onClosed={() => void reloadAll()} />
               <div className="card flex flex-wrap items-center justify-between gap-3">
                 <div>
                   <p className="font-medium">Session recording</p>
@@ -256,7 +251,6 @@ export default function CourseLiveRoomPage() {
                   </div>
                 </div>
               )}
-              {roomQuery.data && <JitsiRoom config={roomQuery.data} />}
             </section>
           )}
 
@@ -383,11 +377,6 @@ export default function CourseLiveRoomPage() {
                     <p className="mb-1 text-xs text-ink-2">Notes</p>
                     <RichText html={lc.description} />
                   </div>
-                )}
-                {lc.meeting_url && (
-                  <a href={lc.meeting_url} target="_blank" rel="noreferrer" className="btn-plain w-full">
-                    <Icon name="link" className="size-4" /> Open Jitsi meeting link
-                  </a>
                 )}
               </div>
             </aside>

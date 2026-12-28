@@ -564,8 +564,6 @@ export type CertificateImage = { id: string; kind: string; file_name: string; li
 
 // --- live classes & notifications
 export type LiveClassStatus = 'scheduled' | 'live' | 'ended' | 'cancelled'
-/** Which room a class uses: Jitsi, or Academia's own. */
-export type LiveEngine = 'jitsi' | 'native'
 export type LiveClass = {
   id: string
   course: string
@@ -582,25 +580,13 @@ export type LiveClass = {
   duration_minutes: number
   status: LiveClassStatus
   host_name: string
-  engine: LiveEngine
   room_name: string
-  jitsi_domain: string
-  meeting_url: string
   started_at: string | null
   ended_at: string | null
   cancelled_at: string | null
   attended_count: number
   recording: Material | null
   created_at: string
-}
-export type JitsiConfig = {
-  domain: string
-  room_name: string
-  meeting_url: string
-  jwt: string
-  display_name: string
-  email: string
-  is_moderator: boolean
 }
 export type LiveAttendanceStatus = 'joined' | 'present' | 'left_early' | 'absent' | 'not_joined'
 export type LiveAttendanceRow = {
@@ -630,7 +616,6 @@ export type MyLiveClass = {
   duration_minutes: number
   status: LiveClassStatus
   host_name: string
-  engine: LiveEngine
   started_at: string | null
   ended_at: string | null
   can_attend: boolean
@@ -638,11 +623,9 @@ export type MyLiveClass = {
   lock_reason: string
   can_join: boolean
   room_name: string
-  meeting_url: string
   recording: Material | null
   attendance: { status: LiveAttendanceStatus; joined_at: string; left_at: string | null; duration_seconds: number } | null
 }
-export type MyLiveClassDetail = MyLiveClass & { jitsi: JitsiConfig | null }
 export type AppNotification = {
   id: string
   kind: 'live_class' | 'general'

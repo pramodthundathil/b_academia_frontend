@@ -5,7 +5,7 @@ import { saved } from '../../components/toast'
 import { Loaded, Modal } from '../../components/ui'
 import { api } from '../../lib/api'
 import { useApi } from '../../lib/query'
-import type { LiveClass, LiveEngine, Subject } from '../../lib/types'
+import type { LiveClass, Subject } from '../../lib/types'
 
 type Props = {
   courseId: string
@@ -24,8 +24,6 @@ type Values = {
   scheduled_at: string
   duration_minutes: number
   description: string
-  meeting_url: string
-  engine: LiveEngine
 }
 
 /** Schedule or edit a live class on any lesson or topic of the course. */
@@ -85,30 +83,6 @@ export function LiveClassForm({
             { name: 'scheduled_at', label: 'Scheduled date & time', type: 'datetime', required: true },
             { name: 'duration_minutes', label: 'Duration (minutes)', type: 'number', min: 1, required: true },
             { name: 'description', label: 'Agenda / notes', type: 'rich', help: 'Shown to eligible students.' },
-            ...(liveClass?.engine === 'native'
-              ? []
-              : [
-                  {
-                    name: 'meeting_url' as const,
-                    label: 'Custom meeting link',
-                    help: 'Leave empty to automatically create a secure Jitsi Meet room.',
-                  },
-                ]),
-            // Only while developing, until Academia's own rooms are ready for real classes.
-            ...(import.meta.env.DEV && !liveClass
-              ? [
-                  {
-                    name: 'engine' as const,
-                    label: 'Room',
-                    type: 'select' as const,
-                    required: true,
-                    options: [
-                      { value: 'jitsi', label: 'Jitsi Meet' },
-                      { value: 'native', label: 'Academia (test, up to 6 people)' },
-                    ],
-                  },
-                ]
-              : []),
           ]
 
           return (
@@ -119,10 +93,8 @@ export function LiveClassForm({
                 topic: liveClass?.topic ?? defaultTopicId,
                 title: liveClass?.title ?? defaultTitle,
                 scheduled_at: liveClass?.scheduled_at ?? defaultTime,
-                duration_minutes: liveClass?.duration_minutes ?? 60,
+                duration_minutes: liveClass?.duration_minutes ?? 40,
                 description: liveClass?.description ?? '',
-                engine: liveClass?.engine ?? 'jitsi',
-                meeting_url: liveClass && !liveClass.meeting_url.endsWith(`/${liveClass.room_name}`) ? liveClass.meeting_url : '',
               }}
               submit={liveClass ? 'Save changes' : 'Schedule live class'}
               onValues={(v) => {
