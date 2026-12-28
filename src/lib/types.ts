@@ -564,6 +564,8 @@ export type CertificateImage = { id: string; kind: string; file_name: string; li
 
 // --- live classes & notifications
 export type LiveClassStatus = 'scheduled' | 'live' | 'ended' | 'cancelled'
+/** Which room a class uses: Jitsi, or Academia's own. */
+export type LiveEngine = 'jitsi' | 'native'
 export type LiveClass = {
   id: string
   course: string
@@ -580,6 +582,7 @@ export type LiveClass = {
   duration_minutes: number
   status: LiveClassStatus
   host_name: string
+  engine: LiveEngine
   room_name: string
   jitsi_domain: string
   meeting_url: string
@@ -627,6 +630,7 @@ export type MyLiveClass = {
   duration_minutes: number
   status: LiveClassStatus
   host_name: string
+  engine: LiveEngine
   started_at: string | null
   ended_at: string | null
   can_attend: boolean

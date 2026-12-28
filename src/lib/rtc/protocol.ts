@@ -1,0 +1,23 @@
+// What the browser and the realtime service say to each other: docs/liveclass/SIGNALING_PROTOCOL.md
+
+export type Person = {
+  id: string
+  name: string
+  role: 'host' | 'student'
+  hand_raised: boolean
+  connected: boolean
+  audio: boolean
+  video: boolean
+  screen: boolean
+}
+
+export type RoomAccess = { ws_path: string; ticket: string; ice_servers: RTCIceServer[] }
+
+export type RoomSnapshot = { room: string; you: Person; participants: Person[]; resume: string; resume_seconds: number }
+
+export type Message = { type: string; data: Record<string, unknown> }
+
+/** Why a visit ended for good. */
+export type EndReason = 'left' | 'class_ended' | 'elsewhere' | 'removed' | 'refused'
+
+export const CLOSED = { unauthorized: 4001, replaced: 4002, removed: 4003, room: 4004, tooFast: 4005, restart: 1012 } as const

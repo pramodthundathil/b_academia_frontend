@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { Link, useParams } from 'react-router'
 import { Icon } from '../../components/icons'
 import { JitsiRoom } from '../../components/JitsiRoom'
+import { LiveClassroom } from '../../components/liveclass/LiveClassroom'
 import { Player } from '../../components/Player'
 import { RichText } from '../../components/RichText'
 import { toast } from '../../components/toast'
@@ -140,7 +141,11 @@ function UnlockedLiveSession({
         </div>
       )}
 
-      {item.status === 'live' && !joinedJitsi && (
+      {item.engine === 'native' && item.status === 'live' && (
+        <LiveClassroom joinPath={`/learn/live-classes/${item.id}/join/`} onClosed={onReload} />
+      )}
+
+      {item.engine === 'jitsi' && item.status === 'live' && !joinedJitsi && (
         <div className="card flex flex-wrap items-center justify-between gap-4 border-ok/40 bg-ok-bg/40">
           <div>
             <h2 className="text-lg">This class is live now</h2>

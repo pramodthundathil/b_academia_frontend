@@ -3,6 +3,7 @@ import { useParams } from 'react-router'
 import { FormModal } from '../../components/Form'
 import { Icon } from '../../components/icons'
 import { JitsiRoom } from '../../components/JitsiRoom'
+import { LiveClassroom } from '../../components/liveclass/LiveClassroom'
 import { Player } from '../../components/Player'
 import { RichText } from '../../components/RichText'
 import { act, saved, toast } from '../../components/toast'
@@ -21,7 +22,7 @@ export default function CourseLiveRoomPage() {
   const { id = '', liveClassId = '' } = useParams()
   const can = useCan()
   const query = useApi<LiveClass>(`/live-classes/${liveClassId}/`)
-  const roomQuery = useApi<JitsiConfig>(can('live.host') ? `/live-classes/${liveClassId}/room/` : null)
+  const roomQuery = useApi<JitsiConfig>(can('live.host') && query.data?.engine === 'jitsi' ? `/live-classes/${liveClassId}/room/` : null)
   const attendanceQuery = useApi<AttendanceResponse>(can('live.attendance_view') ? `/live-classes/${liveClassId}/attendance/` : null)
 
   const [editing, setEditing] = useState(false)
@@ -216,7 +217,11 @@ export default function CourseLiveRoomPage() {
             )}
           </PageHead>
 
-          {lc.status === 'live' && can('live.host') && (
+          {lc.engine === 'native' && lc.status === 'live' && can('live.host') && (
+            <LiveClassroom joinPath={`/live-classes/${lc.id}/join/`} onClosed={() => void reloadAll()} />
+          )}
+
+          {lc.engine === 'jitsi' && lc.status === 'live' && can('live.host') && (
             <section className="space-y-4">
               <div className="card flex flex-wrap items-center justify-between gap-3">
                 <div>
