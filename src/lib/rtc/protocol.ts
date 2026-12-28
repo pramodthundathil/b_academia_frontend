@@ -9,6 +9,9 @@ export type Person = {
   audio: boolean
   video: boolean
   screen: boolean
+  /** What the teacher lets this person turn on. The media server enforces it. */
+  audio_allowed: boolean
+  video_allowed: boolean
 }
 
 export type RoomAccess = { ws_path: string; ticket: string; ice_servers: RTCIceServer[] }

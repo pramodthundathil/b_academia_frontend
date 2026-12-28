@@ -1,5 +1,5 @@
-import { Mesh } from './mesh'
 import type { EndReason, Message, Person, RoomAccess, RoomSnapshot } from './protocol'
+import { Sfu } from './sfu'
 import { Signaling } from './signaling'
 import type { Kind, Link, Tracks, Transport, TransportEvents } from './transport'
 
@@ -29,7 +29,7 @@ export class Room {
   private readonly listeners = new Set<() => void>()
   private transport: Transport | null = null
 
-  constructor(getAccess: () => Promise<RoomAccess>, makeTransport: MakeTransport = (a, e) => new Mesh(a.ice_servers, e)) {
+  constructor(getAccess: () => Promise<RoomAccess>, makeTransport: MakeTransport = (a, e) => new Sfu(a.ice_servers, e)) {
     this.makeTransport = makeTransport
     this.signaling = new Signaling(getAccess, {
       onRoom: (snapshot, access, isNew) => this.entered(snapshot, access, isNew),
@@ -66,6 +66,11 @@ export class Room {
     this.signaling.send('mute_participant', { participant })
   }
 
+  /** Let a student use their microphone or camera, or stop them. */
+  allow(participant: string, what: { audio?: boolean; video?: boolean }) {
+    this.signaling.send('allow_media', { participant, ...what })
+  }
+
   dismiss() {
     this.set({ notice: '' })
   }
@@ -77,7 +82,7 @@ export class Room {
     this.set({ busy: kind, notice: '' })
     try {
       const track = await capture(kind)
-      if (this.isOver()) return track.stop() // left while the browser was asking
+      if (this.isOver() || !this.may(kind)) return track.stop() // things changed while the browser was asking
       track.onended = () => {
         if (this.state.mine[kind] !== track) return
         this.setTrack(kind, null)
@@ -88,6 +93,21 @@ export class Room {
       this.set({ notice: whyNot(kind, error) })
     } finally {
       this.set({ busy: null })
+    }
+  }
+
+  private may(kind: Kind) {
+    const { me } = this.state
+    return kind === 'screen' || !me || (kind === 'audio' ? me.audio_allowed : me.video_allowed)
+  }
+
+  /** News about ourselves. What the teacher no longer allows is really turned off, not only hidden. */
+  private setMe(me: Person) {
+    this.set({ me })
+    for (const kind of ['audio', 'video'] as const) {
+      if (this.may(kind) || !this.state.mine[kind]) continue
+      this.setTrack(kind, null)
+      this.set({ notice: kind === 'audio' ? 'The teacher muted you. Raise your hand if you want to speak.' : 'The teacher turned off your camera.' })
     }
   }
 
@@ -136,6 +156,7 @@ export class Room {
       }
     }
     this.transport.sync(you, participants)
+    this.setMe(you)
     this.tellMedia() // anything changed while we were away
   }
 
@@ -147,7 +168,7 @@ export class Room {
     const { type, data } = message
     if (type === 'participant_joined' || type === 'participant_updated') {
       const person = data as unknown as Person
-      if (person.id === this.state.me?.id) return this.set({ me: person })
+      if (person.id === this.state.me?.id) return this.setMe(person)
       const known = this.state.people.find((p) => p.id === person.id)
       if (known) this.change(person.id, person)
       else this.set({ people: [...this.state.people, { ...person, tracks: {}, link: 'connecting' }] })
@@ -159,14 +180,9 @@ export class Room {
       const hand_raised = type === 'raise_hand'
       if (data.participant === this.state.me?.id) this.set({ me: { ...this.state.me!, hand_raised } })
       else this.change(data.participant as string, { hand_raised })
-    } else if (type === 'mute_participant') {
-      if (this.state.mine.audio) {
-        this.setTrack('audio', null)
-        this.set({ notice: 'The teacher muted you. You can turn your microphone back on when you need to speak.' })
-      }
     } else if (type === 'error') {
-      // The other person is reconnecting, or has just left. Both sort themselves out.
-      if (data.code !== 'participant_away' && data.code !== 'no_participant') this.set({ notice: data.message as string })
+      // The person has just left, or a connection attempt is about to be repeated.
+      if (!['no_participant', 'offer_pending', 'bad_offer'].includes(data.code as string)) this.set({ notice: data.message as string })
     } else {
       this.transport?.handle(message)
     }

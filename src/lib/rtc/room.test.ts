@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { Mesh } from './mesh'
 import type { Person, RoomAccess } from './protocol'
 import { Room } from './room'
+import { Sfu } from './sfu'
 import { Refused } from './signaling'
 import type { Transport } from './transport'
 
@@ -33,7 +33,7 @@ class FakeSocket {
 }
 
 const person = (id: string, more: Partial<Person> = {}): Person => ({
-  id, name: id, role: 'student', hand_raised: false, connected: true, audio: false, video: false, screen: false, ...more,
+  id, name: id, role: 'student', hand_raised: false, connected: true, audio: false, video: false, screen: false, audio_allowed: true, video_allowed: true, ...more,
 })
 const access: RoomAccess = { ws_path: '/rt/ws', ticket: 'T', ice_servers: [] }
 const last = () => FakeSocket.all.at(-1)!
@@ -173,11 +173,16 @@ describe('people and media', () => {
     await room.toggle('audio', true)
     expect(transport.setTrack).toHaveBeenCalledWith('audio', mic)
     expect(last().sent.at(-1)).toMatchObject({ type: 'media_state', data: { audio: true, video: false, screen: false } })
-    last().get('mute_participant', { by: 't' })
+    last().get('participant_updated', person('me', { audio_allowed: false }))
     expect(mic.stop).toHaveBeenCalled()
     expect(transport.setTrack).toHaveBeenLastCalledWith('audio', null)
     expect(last().sent.at(-1)).toMatchObject({ data: { audio: false } })
     expect(room.state.notice).toContain('teacher muted you')
+    const again = track()
+    vi.stubGlobal('navigator', { mediaDevices: { getUserMedia: async () => ({ getTracks: () => [again] }) } })
+    await room.toggle('audio', true)
+    expect(again.stop).toHaveBeenCalled()
+    expect(room.state.mine).toEqual({})
   })
 
   it('explains a blocked camera, and stops a camera that arrives after leaving', async () => {
@@ -198,81 +203,95 @@ describe('people and media', () => {
   })
 })
 
-describe('direct connections', () => {
+describe('connections to the media server', () => {
   class FakePeer {
     static all: FakePeer[] = []
     connectionState = 'new'
     signalingState = 'stable'
     localDescription = { sdp: 'local' }
-    remoteDescription: unknown = null
-    lines: { direction: string; sender: { replaceTrack: () => Promise<void> }; receiver: { track: string } }[] = []
-    added: unknown[] = []
-    onconnectionstatechange?: () => void
+    remote = ''
+    lines: { kind: string; sender: { replaceTrack: ReturnType<typeof vi.fn> }; receiver: { track: string } }[] = []
+    onconnectionstatechange?: (() => void) | null
     constructor() {
       FakePeer.all.push(this)
     }
-    addTransceiver() {
-      this.lines.push({ direction: 'sendrecv', sender: { replaceTrack: async () => {} }, receiver: { track: `t${this.lines.length}` } })
+    addTransceiver(kind: string) {
+      this.lines.push({ kind, sender: { replaceTrack: vi.fn(async () => {}) }, receiver: { track: `track${this.lines.length}` } })
     }
     getTransceivers() {
       return this.lines
     }
     async setLocalDescription() {
-      this.signalingState = this.signalingState === 'stable' && !this.remoteDescription ? 'have-local-offer' : 'stable'
+      this.signalingState = 'have-local-offer'
     }
-    async setRemoteDescription(d: { type: string }) {
-      this.remoteDescription = d
-      if (d.type === 'offer') for (let i = 0; i < 3; i++) this.addTransceiver()
-    }
-    async addIceCandidate(c: unknown) {
-      this.added.push(c)
+    async setRemoteDescription({ sdp }: { sdp: string }) {
+      this.remote = sdp
+      this.signalingState = 'stable'
     }
     close() {
       this.connectionState = 'closed'
     }
+    becomes(state: string) {
+      this.connectionState = state
+      this.onconnectionstatechange?.()
+    }
   }
 
-  function mesh(me: string, ...others: string[]) {
+  async function sfu(...people: Person[]) {
     FakePeer.all = []
     vi.stubGlobal('RTCPeerConnection', FakePeer)
     const send = vi.fn()
     const onTracks = vi.fn()
-    const m = new Mesh([], { send, onTracks, onLink: vi.fn() })
-    m.sync(person(me), others.map((id) => person(id)))
-    return { m, send, onTracks }
+    const s = new Sfu([], { send, onTracks, onLink: vi.fn() })
+    s.sync(person('me'), people)
+    await settle()
+    const offers = () => send.mock.calls.filter(([type]) => type === 'offer').map(([, d]) => d)
+    return { s, send, onTracks, offers }
   }
 
-  it('makes exactly one side of each pair offer', async () => {
-    const { send } = mesh('b', 'a', 'c')
+  it('opens a sending connection only when there is something to send', async () => {
+    const { s, offers } = await sfu(person('t'))
+    expect(offers().map((o) => o.for)).toEqual(['receive'])
+    s.setTrack('audio', null)
+    s.setTrack('audio', 'mic' as unknown as MediaStreamTrack)
     await settle()
-    expect(send.mock.calls.map(([type, d]) => [type, d.to])).toEqual([['offer', 'c']])
+    s.setTrack('video', 'camera' as unknown as MediaStreamTrack)
+    await settle()
+    expect(offers().map((o) => o.for)).toEqual(['receive', 'send'])
+    expect(FakePeer.all[1].lines.map((l) => l.kind)).toEqual(['mic', 'video', 'video'])
+    expect(FakePeer.all[1].lines[1].sender.replaceTrack).toHaveBeenCalledWith('camera')
   })
 
-  it('ignores replies to an earlier attempt', async () => {
-    const { m, send } = mesh('a', 'b')
-    await settle()
-    const first = send.mock.calls[0][1].pc
-    FakePeer.all[0].connectionState = 'failed'
-    FakePeer.all[0].onconnectionstatechange?.()
-    await settle()
-    const second = send.mock.calls[1][1].pc
-    expect(second).not.toBe(first)
-    m.handle({ type: 'answer', data: { from: 'b', pc: first, sdp: 'x' } })
-    await settle()
-    expect(FakePeer.all[1].remoteDescription).toBeNull()
-    m.handle({ type: 'answer', data: { from: 'b', pc: second, sdp: 'x' } })
-    await settle()
-    expect(FakePeer.all[1].remoteDescription).toMatchObject({ type: 'answer' })
+  it('asks for the teacher first and shows what the server put on each line', async () => {
+    const { s, send, onTracks, offers } = await sfu(person('a'), person('t', { role: 'host' }))
+    expect(send).toHaveBeenCalledWith('watch', { participants: ['t', 'a'] })
+    const slots = { audio: ['', 'a', '', '', ''], video: ['t', 'a', '', '', '', '', '', '', ''], screen: 't' }
+    s.handle({ type: 'slots', data: { pc: 'earlier', ...slots } })
+    expect(onTracks).toHaveBeenLastCalledWith('t', { audio: undefined, video: undefined, screen: undefined })
+    s.handle({ type: 'slots', data: { pc: offers()[0].pc, ...slots } })
+    expect(onTracks).toHaveBeenCalledWith('a', { audio: 'track1', video: 'track7', screen: undefined })
+    expect(onTracks).toHaveBeenCalledWith('t', { audio: undefined, video: 'track6', screen: 'track5' })
   })
 
-  it('holds candidates that arrive before the connection is ready', async () => {
-    const { m, onTracks } = mesh('b', 'a')
-    m.handle({ type: 'offer', data: { from: 'a', pc: 'x', sdp: 'o' } })
-    m.handle({ type: 'ice_candidate', data: { from: 'a', pc: 'x', candidate: { candidate: 'c1' } } })
+  it('starts over after a failure and ignores answers to the earlier attempt', async () => {
+    const { s, offers } = await sfu()
+    FakePeer.all[0].becomes('failed')
+    await wait(1000)
+    expect(offers()).toHaveLength(2)
+    s.handle({ type: 'answer', data: { pc: offers()[0].pc, sdp: 'old' } })
+    s.handle({ type: 'answer', data: { pc: offers()[1].pc, sdp: 'new' } })
     await settle()
-    expect(FakePeer.all[0].added).toEqual([{ candidate: 'c1' }])
-    expect(onTracks).toHaveBeenCalledWith('a', { audio: 't0', video: 't1', screen: 't2' })
-    m.close()
-    expect(FakePeer.all[0].connectionState).toBe('closed')
+    expect(FakePeer.all.map((p) => p.remote)).toEqual(['', 'new'])
+    FakePeer.all[1].becomes('connected')
+    await wait(60_000)
+    expect(offers()).toHaveLength(2)
+    FakePeer.all[1].becomes('disconnected')
+    await wait(2000)
+    FakePeer.all[1].becomes('connected') // it mended itself
+    await wait(60_000)
+    expect(offers()).toHaveLength(2)
+    s.close()
+    await wait(60_000)
+    expect(offers()).toHaveLength(2)
   })
 })

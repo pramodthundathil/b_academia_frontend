@@ -128,10 +128,20 @@ function Classroom({ room }: { room: Room }) {
               handRaised={p.hand_raised}
               note={!p.connected ? 'Reconnecting…' : p.link === 'connecting' ? 'Connecting…' : undefined}
             >
-              {isHost && (p.audio || p.hand_raised) && (
-                <span className="flex gap-1">
+              {isHost && p.role === 'student' && (
+                <span className="flex flex-wrap justify-end gap-1">
                   {p.hand_raised && <TileButton label={`Lower ${p.name}’s hand`} onClick={() => room.lowerHand(p.id)}>Lower hand</TileButton>}
-                  {p.audio && <TileButton label={`Mute ${p.name}`} onClick={() => room.mute(p.id)}>Mute</TileButton>}
+                  {p.audio_allowed ? (
+                    <TileButton label={`Mute ${p.name}`} onClick={() => room.mute(p.id)}>Mute</TileButton>
+                  ) : (
+                    <TileButton label={`Allow ${p.name} to speak`} onClick={() => room.allow(p.id, { audio: true })}>Allow mic</TileButton>
+                  )}
+                  <TileButton
+                    label={p.video_allowed ? `Stop ${p.name}’s camera` : `Allow ${p.name}’s camera`}
+                    onClick={() => room.allow(p.id, { video: !p.video_allowed })}
+                  >
+                    {p.video_allowed ? 'Stop camera' : 'Allow camera'}
+                  </TileButton>
                 </span>
               )}
             </VideoTile>
@@ -142,8 +152,8 @@ function Classroom({ room }: { room: Room }) {
       {people.map((p) => p.tracks.audio && <Voice key={p.id} track={p.tracks.audio} />)}
 
       <div role="toolbar" aria-label="Class controls" className="flex flex-wrap items-center justify-center gap-2 border-t border-white/10 px-3 py-3">
-        <Control room={room} kind="audio" on={!!mine.audio} disabled={!!busy} icon={mine.audio ? 'sound' : 'mute'} labels={['Turn microphone on', 'Turn microphone off']} />
-        <Control room={room} kind="video" on={!!mine.video} disabled={!!busy} icon="video" labels={['Turn camera on', 'Turn camera off']} />
+        <Control room={room} kind="audio" on={!!mine.audio} disabled={!!busy || me?.audio_allowed === false} icon={mine.audio ? 'sound' : 'mute'} labels={['Turn microphone on', 'Turn microphone off']} />
+        <Control room={room} kind="video" on={!!mine.video} disabled={!!busy || me?.video_allowed === false} icon="video" labels={['Turn camera on', 'Turn camera off']} />
         {isHost ? (
           <Control room={room} kind="screen" on={!!mine.screen} disabled={!!busy} icon="upload" labels={['Share screen', 'Stop sharing']} />
         ) : (
@@ -154,6 +164,11 @@ function Classroom({ room }: { room: Room }) {
         <button type="button" className="btn-bad" onClick={() => room.leave()}>
           <Icon name="out" /> Leave
         </button>
+        {me && !(me.audio_allowed && me.video_allowed) && (
+          <p className="w-full text-center text-xs text-white/75">
+            Your teacher decides when you can use your {!me.audio_allowed && !me.video_allowed ? 'microphone and camera' : me.audio_allowed ? 'camera' : 'microphone'}. Raise your hand to ask.
+          </p>
+        )}
       </div>
     </section>
   )

@@ -1,0 +1,132 @@
+import { execFileSync } from 'node:child_process'
+import { createSocket, type Socket } from 'node:dgram'
+import { expect, type Browser, type Page } from '@playwright/test'
+
+type Demo = Record<'password' | 'trainer1' | 'student1' | 'student2' | 'trainer_page' | 'student_page', string>
+
+/** People and a new class, in the containers' own database. */
+export function demo(): Demo {
+  const out = execFileSync('docker', ['exec', 'academia-local-django-1', 'python', 'manage.py', 'live_demo'], { encoding: 'utf8' })
+  return JSON.parse(out.trim().split('\n').at(-1)!)
+}
+
+/** A separate browser profile, signed in as one person, that remembers its WebRTC connections. */
+export async function person(browser: Browser, email: string, password: string, relayPort = 0): Promise<Page> {
+  const page = await (await browser.newContext({ viewport: { width: 1280, height: 900 } })).newPage()
+  page.on('console', (m) => ['error', 'warning'].includes(m.type()) && console.log(`${email}: ${m.text()}`))
+  page.on('pageerror', (e) => console.log(`${email}: ${e.message}`))
+  await page.addInitScript((relayPort) => {
+    const w = window as unknown as { peers: RTCPeerConnection[]; sockets: WebSocket[] }
+    w.peers = []
+    w.sockets = []
+    window.RTCPeerConnection = class extends RTCPeerConnection {
+      constructor(c?: RTCConfiguration) {
+        super(c)
+        w.peers.push(this)
+      }
+      setRemoteDescription(d: RTCSessionDescriptionInit) {
+        const sdp = relayPort ? d.sdp!.replace(/(a=candidate:\S+ \d udp \d+ \S+) \d+/g, `$1 ${relayPort}`) : d.sdp
+        return super.setRemoteDescription({ type: d.type, sdp })
+      }
+    }
+    window.WebSocket = class extends WebSocket {
+      constructor(u: string | URL, p?: string | string[]) {
+        super(u, p)
+        if (String(u).includes('/rt/ws')) w.sockets.push(this)
+      }
+    }
+  }, relayPort)
+  await page.goto('/login')
+  await page.getByLabel(/email/i).fill(email)
+  await page.getByLabel(/password/i).first().fill(password)
+  await page.getByRole('button', { name: /sign in|log in/i }).click()
+  await expect(page).not.toHaveURL(/login/)
+  return page
+}
+
+type Flow = { audioPackets: number; frames: number; screenFrames: number; loudness: number; lost: number; resent: number }
+
+/** What this browser is really receiving. Lines 0 to 4 are voices, 5 is the screen, the rest cameras. */
+export const receiving = (page: Page): Promise<Flow> =>
+  page.evaluate(async () => {
+    const flow = { audioPackets: 0, frames: 0, screenFrames: 0, loudness: 0, lost: 0, resent: 0 }
+    for (const p of (window as unknown as { peers: RTCPeerConnection[] }).peers) {
+      const lines = p.getTransceivers()
+      if (p.connectionState !== 'connected' || lines[0].direction !== 'recvonly') continue
+      for (const s of (await p.getStats()).values()) {
+        if (s.type !== 'inbound-rtp') continue
+        const line = lines.findIndex((t) => t.mid === s.mid)
+        if (line < 5) flow.audioPackets += s.packetsReceived
+        if (line < 5) flow.loudness += s.totalAudioEnergy ?? 0
+        if (line === 5) flow.screenFrames += s.framesDecoded ?? 0
+        if (line > 5) flow.frames += s.framesDecoded ?? 0
+        flow.lost += s.nackCount ?? 0
+        flow.resent += s.retransmittedPacketsReceived ?? 0
+      }
+    }
+    return flow
+  })
+
+/** Nothing more arrives, once packets already on their way are in. */
+export async function stopped(page: Page, what: keyof Flow) {
+  await page.waitForTimeout(700)
+  const before = (await receiving(page))[what]
+  await page.waitForTimeout(1500)
+  expect((await receiving(page))[what] - before).toBe(0)
+}
+
+/** Send from a page as a tampered browser could: straight into its connection, past our buttons. */
+export const cheat = (page: Page, line: number, kind: 'audio' | 'video') =>
+  page.evaluate(async ({ line, kind }) => {
+    const w = window as unknown as { peers: RTCPeerConnection[]; sockets: WebSocket[] }
+    const pc = w.peers.find((p) => p.connectionState === 'connected' && p.getTransceivers()[0].direction === 'sendonly')!
+    const { sender } = pc.getTransceivers()[line]
+    const [track] = (await navigator.mediaDevices.getUserMedia({ [kind]: true })).getTracks()
+    await sender.replaceTrack(track)
+    w.sockets.at(-1)!.send(JSON.stringify({ v: 1, type: 'media_state', data: { audio: true, video: true, screen: false } }))
+    const sent = async () => [...(await sender.getStats()).values()].find((s) => s.type === 'outbound-rtp')?.packetsSent ?? 0
+    const before = await sent()
+    await new Promise((r) => setTimeout(r, 1000))
+    return (await sent()) - before
+  }, { line, kind })
+
+/** Passes when the number grows: old packets do not count. */
+export async function flowing(page: Page, what: keyof Flow) {
+  const before = (await receiving(page))[what]
+  await expect.poll(async () => (await receiving(page))[what], { timeout: 15_000 }).toBeGreaterThan(before)
+}
+
+export const press = (page: Page, name: string | RegExp) => page.getByRole('button', { name, exact: typeof name === 'string' }).click()
+
+/** Passes UDP between one browser and the server, losing some of it. */
+export async function badNetwork(loss: number) {
+  const front = createSocket('udp4')
+  const back = new Map<number, Socket>()
+  const net = { port: 0, cut: false, dropped: 0, close: () => [front, ...back.values()].forEach((s) => s.close()) }
+  const passes = () => {
+    const ok = !net.cut && Math.random() >= loss
+    if (!ok) net.dropped++
+    return ok
+  }
+  front.on('message', (data, from) => {
+    let server = back.get(from.port)
+    if (!server) {
+      server = createSocket('udp4')
+      server.on('message', (reply) => passes() && front.send(reply, from.port, from.address))
+      back.set(from.port, server)
+    }
+    if (passes()) server.send(data, 40001, '127.0.0.1')
+  })
+  await new Promise<void>((ready) => front.bind(0, ready))
+  net.port = front.address().port
+  return net
+}
+
+/** Packets this browser sent again because the server missed them. */
+export const resentBy = (page: Page): Promise<number> =>
+  page.evaluate(async () => {
+    let n = 0
+    for (const p of (window as unknown as { peers: RTCPeerConnection[] }).peers)
+      for (const s of (await p.getStats()).values()) if (s.type === 'outbound-rtp') n += s.retransmittedPacketsSent ?? 0
+    return n
+  })

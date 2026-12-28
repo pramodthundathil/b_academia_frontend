@@ -1,69 +1,5 @@
-import { execFileSync } from 'node:child_process'
-import { expect, test, type Browser, type Page } from '@playwright/test'
-
-type Demo = Record<'password' | 'trainer1' | 'student1' | 'student2' | 'trainer_page' | 'student_page', string>
-
-/** People and a new class, in the containers' own database. */
-function demo(): Demo {
-  const out = execFileSync('docker', ['exec', 'academia-local-django-1', 'python', 'manage.py', 'live_demo'], { encoding: 'utf8' })
-  return JSON.parse(out.trim().split('\n').at(-1)!)
-}
-
-/** A separate browser profile, signed in as one person, that remembers its WebRTC connections. */
-async function person(browser: Browser, email: string, password: string): Promise<Page> {
-  const page = await (await browser.newContext({ viewport: { width: 1280, height: 900 } })).newPage()
-  await page.addInitScript(() => {
-    const w = window as unknown as { peers: RTCPeerConnection[]; sockets: WebSocket[] }
-    w.peers = []
-    w.sockets = []
-    window.RTCPeerConnection = class extends RTCPeerConnection {
-      constructor(c?: RTCConfiguration) {
-        super(c)
-        w.peers.push(this)
-      }
-    }
-    window.WebSocket = class extends WebSocket {
-      constructor(u: string | URL, p?: string | string[]) {
-        super(u, p)
-        if (String(u).includes('/rt/ws')) w.sockets.push(this)
-      }
-    }
-  })
-  await page.goto('/login')
-  await page.getByLabel(/email/i).fill(email)
-  await page.getByLabel(/password/i).first().fill(password)
-  await page.getByRole('button', { name: /sign in|log in/i }).click()
-  await expect(page).not.toHaveURL(/login/)
-  return page
-}
-
-type Flow = { peers: number; frames: number; screenFrames: number; loudness: number; width: number }
-
-/** What this browser is really receiving. Line 0 is sound, 1 the camera, 2 the screen. */
-const receiving = (page: Page): Promise<Flow> =>
-  page.evaluate(async () => {
-    const live = (window as unknown as { peers: RTCPeerConnection[] }).peers.filter((p) => p.connectionState === 'connected')
-    const flow = { peers: live.length, frames: 0, screenFrames: 0, loudness: 0, width: 0 }
-    for (const p of live) {
-      const lines = p.getTransceivers()
-      for (const s of (await p.getStats()).values()) {
-        if (s.type !== 'inbound-rtp') continue
-        const line = lines.findIndex((t) => t.mid === s.mid)
-        if (line === 0) flow.loudness += s.totalAudioEnergy ?? 0
-        if (line === 1) [flow.frames, flow.width] = [flow.frames + (s.framesDecoded ?? 0), s.frameWidth ?? flow.width]
-        if (line === 2) flow.screenFrames += s.framesDecoded ?? 0
-      }
-    }
-    return flow
-  })
-
-/** Passes when the number grows: old packets do not count. */
-async function flowing(page: Page, what: keyof Flow) {
-  const before = (await receiving(page))[what]
-  await expect.poll(async () => (await receiving(page))[what], { timeout: 15_000 }).toBeGreaterThan(before)
-}
-
-const press = (page: Page, name: string | RegExp) => page.getByRole('button', { name, exact: typeof name === 'string' }).click()
+import { expect, test } from '@playwright/test'
+import { badNetwork, cheat, demo, flowing, person, press, receiving, resentBy, stopped } from './helpers'
 
 test('a teacher and students see and hear each other', async ({ browser }) => {
   const d = demo()
@@ -91,6 +27,8 @@ test('a teacher and students see and hear each other', async ({ browser }) => {
 
   await test.step('student sound and picture reach the teacher', async () => {
     await press(student, 'Turn microphone on')
+    await expect(student.getByRole('button', { name: 'Turn camera on' })).toBeDisabled()
+    await press(teacher, /^Allow .*camera$/)
     await press(student, 'Turn camera on')
     await flowing(teacher, 'frames')
     await flowing(teacher, 'loudness')
@@ -112,11 +50,26 @@ test('a teacher and students see and hear each other', async ({ browser }) => {
     await expect(student.getByRole('button', { name: 'Raise hand' })).toBeVisible()
     await press(teacher, /^Mute /)
     await expect(student.getByText(/The teacher muted you/)).toBeVisible()
-    await expect(student.getByRole('button', { name: 'Turn microphone on' })).toBeVisible()
-    await student.waitForTimeout(500)
-    const quiet = (await receiving(teacher)).loudness
-    await teacher.waitForTimeout(1500)
-    expect((await receiving(teacher)).loudness - quiet).toBeLessThan(0.0001)
+    await expect(student.getByRole('button', { name: 'Turn microphone on' })).toBeDisabled()
+    await stopped(teacher, 'audioPackets')
+  })
+
+  await test.step('the server stops a student who gets around the buttons', async () => {
+    expect(await cheat(student, 0, 'audio')).toBeGreaterThan(20)
+    await stopped(teacher, 'audioPackets')
+    await press(teacher, /^Stop .*camera$/)
+    await expect(student.getByText('The teacher turned off your camera.')).toBeVisible()
+    expect(await cheat(student, 1, 'video')).toBeGreaterThan(5)
+    await stopped(teacher, 'frames')
+  })
+
+  await test.step('allowed again', async () => {
+    await press(teacher, /^Allow .* to speak$/)
+    await press(teacher, /^Allow .*camera$/)
+    await press(student, 'Turn microphone on')
+    await press(student, 'Turn camera on')
+    await flowing(teacher, 'loudness')
+    await flowing(teacher, 'frames')
   })
 
   await test.step('a lost signaling connection does not interrupt the picture', async () => {
@@ -132,8 +85,8 @@ test('a teacher and students see and hear each other', async ({ browser }) => {
     const other = await person(browser, d.student2, d.password)
     await other.goto(d.student_page)
     await press(other, 'Join live class')
-    await expect.poll(async () => (await receiving(other)).peers).toBe(2)
     await flowing(other, 'frames')
+    await flowing(other, 'loudness')
     if (process.env.SHOTS) await teacher.screenshot({ path: `${process.env.SHOTS}/teacher.png`, fullPage: true })
     await other.context().close() // a closed browser, not a polite goodbye
     await expect(teacher.getByText('2 in class')).toBeVisible({ timeout: 30_000 })
@@ -155,4 +108,35 @@ test('a teacher and students see and hear each other', async ({ browser }) => {
     await expect(student.getByRole('region', { name: 'Live class' })).toHaveCount(0)
     await expect(student.getByText(/This live class has ended/)).toBeVisible()
   })
+})
+
+test('people on bad networks keep a moving picture, and come back after an outage', async ({ browser }) => {
+  const d = demo()
+  const net = await badNetwork(0.05)
+  const teachers = await badNetwork(0.05)
+  const [teacher, student] = await Promise.all([person(browser, d.trainer1, d.password, teachers.port), person(browser, d.student1, d.password, net.port)])
+  await teacher.goto(d.trainer_page)
+  await press(teacher, /start live class/i)
+  await press(teacher, 'Join live class')
+  await press(teacher, 'Turn microphone on')
+  await press(teacher, 'Turn camera on')
+  await student.goto(d.student_page)
+  await press(student, 'Join live class')
+  await flowing(student, 'frames')
+
+  const before = await receiving(student)
+  await student.waitForTimeout(8000)
+  const after = await receiving(student)
+  console.log('5% loss for 8 s:', { frames: after.frames - before.frames, asked: after.lost - before.lost, resent: after.resent - before.resent, dropped: net.dropped })
+  expect(after.resent - before.resent).toBeGreaterThan(0)
+  expect(await resentBy(teacher)).toBeGreaterThan(0)
+  expect((after.frames - before.frames) / 8).toBeGreaterThan(12)
+
+  net.cut = true
+  await expect(student.getByText('Connecting…').first()).toBeVisible({ timeout: 20_000 })
+  net.cut = false
+  await expect(student.getByText('Connecting…')).toHaveCount(0, { timeout: 25_000 })
+  await flowing(student, 'frames')
+  net.close()
+  teachers.close()
 })

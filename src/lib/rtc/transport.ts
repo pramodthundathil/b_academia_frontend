@@ -12,8 +12,8 @@ export type TransportEvents = {
 }
 
 /**
- * How audio and video travel. The prototype connects browsers directly (`mesh.ts`). The media
- * server will be another one of these, and nothing above this line will change.
+ * How audio and video travel. `sfu.ts` is the only one. The screens know nothing about it, so it
+ * can be replaced without changing them.
  */
 export interface Transport {
   /** Everyone in the room now, on entering and after reconnecting. */
