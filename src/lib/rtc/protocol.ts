@@ -12,11 +12,22 @@ export type Person = {
   /** What the teacher lets this person turn on. The media server enforces it. */
   audio_allowed: boolean
   video_allowed: boolean
+  /** Who this is in the LMS. Only teachers are told. */
+  member?: string
 }
 
-export type RoomAccess = { ws_path: string; ticket: string; ice_servers: RTCIceServer[] }
+export type ChatMessage = { id: string; name: string; role: string; text: string; at: string }
 
-export type RoomSnapshot = { room: string; you: Person; participants: Person[]; resume: string; resume_seconds: number }
+export type RoomAccess = {
+  ws_path: string
+  ticket: string
+  ice_servers: RTCIceServer[]
+  started_at: string
+  duration_minutes: number
+  server_time: string
+}
+
+export type RoomSnapshot = { room: string; you: Person; participants: Person[]; chat: ChatMessage[]; resume: string; resume_seconds: number }
 
 export type Message = { type: string; data: Record<string, unknown> }
 

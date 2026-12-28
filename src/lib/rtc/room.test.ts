@@ -35,16 +35,18 @@ class FakeSocket {
 const person = (id: string, more: Partial<Person> = {}): Person => ({
   id, name: id, role: 'student', hand_raised: false, connected: true, audio: false, video: false, screen: false, audio_allowed: true, video_allowed: true, ...more,
 })
-const access: RoomAccess = { ws_path: '/rt/ws', ticket: 'T', ice_servers: [] }
+const access: RoomAccess = {
+  ws_path: '/rt/ws', ticket: 'T', ice_servers: [], started_at: '2026-01-01T10:00:00Z', duration_minutes: 40, server_time: '2026-01-01T10:05:00Z',
+}
 const last = () => FakeSocket.all.at(-1)!
 
 function visit(getAccess = vi.fn(async () => access)) {
-  const transport = { sync: vi.fn(), add: vi.fn(), remove: vi.fn(), handle: vi.fn(), setTrack: vi.fn(), close: vi.fn() } satisfies Transport
+  const transport = { sync: vi.fn(), add: vi.fn(), remove: vi.fn(), handle: vi.fn(), look: vi.fn(), setTrack: vi.fn(), close: vi.fn() } satisfies Transport
   const make = vi.fn(() => transport)
   const room = new Room(getAccess, make)
   const enter = (you = 'me', participants: Person[] = [person('t', { role: 'host' })]) => {
     last().onopen?.()
-    last().get('room_state', { room: 'r', you: person(you), participants, resume: `R${FakeSocket.all.length}`, resume_seconds: 20 })
+    last().get('room_state', { room: 'r', you: person(you), participants, chat: [], resume: `R${FakeSocket.all.length}`, resume_seconds: 20 })
   }
   return { room, transport, make, getAccess, enter }
 }
@@ -183,6 +185,22 @@ describe('people and media', () => {
     await room.toggle('audio', true)
     expect(again.stop).toHaveBeenCalled()
     expect(room.state.mine).toEqual({})
+  })
+
+  it('keeps the chat in order and each message once', async () => {
+    const { room } = await inside()
+    const say = (id: string, minute: number) => ({ id, name: 'Asha', role: 'student', text: id, at: `2026-01-01T10:0${minute}:00Z` })
+    last().get('chat', say('b', 2))
+    room.addChat([say('b', 2), say('a', 1)]) // older ones from Django
+    last().get('chat', say('c', 3))
+    expect(room.state.chat.map((m) => m.id)).toEqual(['a', 'b', 'c'])
+  })
+
+  it('times the class by the server, not by this device', async () => {
+    vi.setSystemTime(new Date('2030-05-05T00:00:00Z')) // a wrong clock
+    const { room } = await inside()
+    expect(Date.now() - room.state.timer!.startedAt).toBeCloseTo(5 * 60_000, -3)
+    expect(room.state.timer!.minutes).toBe(40)
   })
 
   it('explains a blocked camera, and stops a camera that arrives after leaving', async () => {

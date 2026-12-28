@@ -21,6 +21,8 @@ export interface Transport {
   /** Someone arrived, or their signaling connection came back. */
   add(person: Person): void
   remove(person: string): void
+  /** Whose cameras are on the screen now, most important first. */
+  look(people: string[]): void
   handle(message: Message): void
   setTrack(kind: Kind, track: MediaStreamTrack | null): void
   close(): void

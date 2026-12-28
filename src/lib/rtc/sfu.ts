@@ -36,6 +36,8 @@ export class Sfu implements Transport {
   private people: Person[] = []
   private slots: Slots | null = null
   private link: Link = 'connecting'
+  private looking: string[] | null = null
+  private asked = ''
 
   constructor(servers: RTCIceServer[], events: TransportEvents) {
     this.on = events
@@ -61,6 +63,7 @@ export class Sfu implements Transport {
     this.people = people
     this.receiving.ensure()
     if (this.sending.isWanted) this.sending.ensure()
+    this.asked = '' // the server may be a new one
     this.show()
     this.watch()
   }
@@ -99,10 +102,18 @@ export class Sfu implements Transport {
     this.sending.close()
   }
 
-  /** The teacher first, because there may be more people than lines. */
+  look(people: string[]) {
+    this.looking = people
+    this.watch()
+  }
+
+  /** Until the screen says who it shows: the teacher first, because there may be more people than lines. */
   private watch() {
-    const ids = [...this.people].sort((a, b) => Number(b.role === 'host') - Number(a.role === 'host')).map((p) => p.id)
-    this.on.send('watch', { participants: ids.slice(0, CAMERAS) })
+    const everyone = [...this.people].sort((a, b) => Number(b.role === 'host') - Number(a.role === 'host')).map((p) => p.id)
+    const participants = (this.looking?.filter((id) => everyone.includes(id)) ?? everyone).slice(0, CAMERAS)
+    if (this.asked === participants.join()) return
+    this.asked = participants.join()
+    this.on.send('watch', { participants })
   }
 
   private show() {

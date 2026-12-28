@@ -48,7 +48,7 @@ test('a teacher and students see and hear each other', async ({ browser }) => {
     await expect(teacher.getByText('Hand raised')).toBeVisible()
     await press(teacher, /^Lower .*hand$/)
     await expect(student.getByRole('button', { name: 'Raise hand' })).toBeVisible()
-    await press(teacher, /^Mute /)
+    await press(teacher, /^Mute (?!all)/)
     await expect(student.getByText(/The teacher muted you/)).toBeVisible()
     await expect(student.getByRole('button', { name: 'Turn microphone on' })).toBeDisabled()
     await stopped(teacher, 'audioPackets')
@@ -104,7 +104,8 @@ test('a teacher and students see and hear each other', async ({ browser }) => {
   })
 
   await test.step('ending the class', async () => {
-    await press(teacher, 'End live class')
+    await press(teacher, 'End class')
+    await press(teacher, 'End for everyone')
     await expect(student.getByRole('region', { name: 'Live class' })).toHaveCount(0)
     await expect(student.getByText(/This live class has ended/)).toBeVisible()
   })

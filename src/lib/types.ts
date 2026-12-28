@@ -580,6 +580,10 @@ export type LiveClass = {
   duration_minutes: number
   status: LiveClassStatus
   host_name: string
+  max_participants: number
+  /** What really applies: the smaller of the class's limit and the server's. */
+  room_limit: number
+  recording_enabled: boolean
   room_name: string
   started_at: string | null
   ended_at: string | null

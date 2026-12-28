@@ -79,7 +79,7 @@ function UnlockedLiveSession({
   return (
     <div className="space-y-6">
       {item.status === 'live' && (
-        <LiveClassroom joinPath={`/learn/live-classes/${item.id}/join/`} onClosed={onReload} />
+        <LiveClassroom path={`/learn/live-classes/${item.id}`} onClosed={onReload} />
       )}
 
       {item.status === 'scheduled' && (

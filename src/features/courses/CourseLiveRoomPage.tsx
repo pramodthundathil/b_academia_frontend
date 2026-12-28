@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { useParams } from 'react-router'
 import { FormModal } from '../../components/Form'
 import { Icon } from '../../components/icons'
+import { EndClassModal } from '../../components/liveclass/EndClassModal'
 import { LiveClassroom } from '../../components/liveclass/LiveClassroom'
 import { Player } from '../../components/Player'
 import { RichText } from '../../components/RichText'
@@ -25,6 +26,7 @@ export default function CourseLiveRoomPage() {
 
   const [editing, setEditing] = useState(false)
   const [cancelling, setCancelling] = useState(false)
+  const [ending, setEnding] = useState(false)
   const [recording, setRecording] = useState(false)
   const [recordSeconds, setRecordSeconds] = useState(0)
   const [uploadProgress, setUploadProgress] = useState<number | null>(null)
@@ -209,7 +211,7 @@ export default function CourseLiveRoomPage() {
               </button>
             )}
             {can('live.host') && lc.status === 'live' && (
-              <button type="button" className="btn-bad" onClick={() => void endClass(lc)}>
+              <button type="button" className="btn-bad" onClick={() => setEnding(true)}>
                 End live class
               </button>
             )}
@@ -217,7 +219,7 @@ export default function CourseLiveRoomPage() {
 
           {lc.status === 'live' && can('live.host') && (
             <section className="space-y-4">
-              <LiveClassroom joinPath={`/live-classes/${lc.id}/join/`} onClosed={() => void reloadAll()} />
+              <LiveClassroom path={`/live-classes/${lc.id}`} teacher={{ isRecording: recording, onEndClass: () => setEnding(true) }} onClosed={() => void reloadAll()} />
               <div className="card flex flex-wrap items-center justify-between gap-3">
                 <div>
                   <p className="font-medium">Session recording</p>
@@ -368,6 +370,7 @@ export default function CourseLiveRoomPage() {
                     ['Topic', lc.topic_title || 'Whole lesson'],
                     ['Scheduled', when(lc.scheduled_at)],
                     ['Duration', `${lc.duration_minutes} min`],
+                    ['Room for', `${lc.room_limit} people, you included${lc.room_limit < lc.max_participants ? ' (the most this server allows now)' : ''}`],
                     ['Host', lc.host_name || '–'],
                     ['Room', lc.room_name],
                   ]}
@@ -383,6 +386,7 @@ export default function CourseLiveRoomPage() {
           </div>
 
           {editing && <LiveClassForm courseId={id} liveClass={lc} onClose={() => setEditing(false)} />}
+          {ending && <EndClassModal isRecording={recording} onEnd={() => endClass(lc)} onClose={() => setEnding(false)} />}
           {cancelling && (
             <FormModal
               title={`Cancel ${lc.title}?`}

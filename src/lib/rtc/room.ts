@@ -1,4 +1,4 @@
-import type { EndReason, Message, Person, RoomAccess, RoomSnapshot } from './protocol'
+import type { ChatMessage, EndReason, Message, Person, RoomAccess, RoomSnapshot } from './protocol'
 import { Sfu } from './sfu'
 import { Signaling } from './signaling'
 import type { Kind, Link, Tracks, Transport, TransportEvents } from './transport'
@@ -15,11 +15,17 @@ export type RoomState = {
   /** Being turned on or off now. */
   busy: Kind | null
   notice: string
+  /** Oldest first. */
+  chat: ChatMessage[]
+  /** By this device's clock, corrected by the server's. */
+  timer: { startedAt: number; minutes: number } | null
 }
+
+const CHAT_KEPT = 1000
 
 type MakeTransport = (access: RoomAccess, events: TransportEvents) => Transport
 
-const START: RoomState = { status: 'connecting', me: null, people: [], mine: {}, busy: null, notice: '' }
+const START: RoomState = { status: 'connecting', me: null, people: [], mine: {}, busy: null, notice: '', chat: [], timer: null }
 
 /** A visit to a live class. Screens read `state` and call these methods; they never see WebRTC. */
 export class Room {
@@ -28,10 +34,17 @@ export class Room {
   private readonly makeTransport: MakeTransport
   private readonly listeners = new Set<() => void>()
   private transport: Transport | null = null
+  private timer: RoomState['timer'] = null
 
   constructor(getAccess: () => Promise<RoomAccess>, makeTransport: MakeTransport = (a, e) => new Sfu(a.ice_servers, e)) {
     this.makeTransport = makeTransport
-    this.signaling = new Signaling(getAccess, {
+    const getTimedAccess = async () => {
+      const access = await getAccess()
+      const ahead = Date.now() - Date.parse(access.server_time) // of the server's clock
+      this.timer = { startedAt: Date.parse(access.started_at) + ahead, minutes: access.duration_minutes }
+      return access
+    }
+    this.signaling = new Signaling(getTimedAccess, {
       onRoom: (snapshot, access, isNew) => this.entered(snapshot, access, isNew),
       onMessage: (message) => this.heard(message),
       onLost: () => this.set({ status: 'reconnecting' }),
@@ -69,6 +82,32 @@ export class Room {
   /** Let a student use their microphone or camera, or stop them. */
   allow(participant: string, what: { audio?: boolean; video?: boolean }) {
     this.signaling.send('allow_media', { participant, ...what })
+  }
+
+  /** Let every student speak, or silence them all. Also for those who come later. */
+  allowAll(audio: boolean) {
+    this.signaling.send('allow_all', { audio })
+  }
+
+  say(text: string) {
+    this.signaling.send('chat', { text })
+  }
+
+  /** Add messages, such as older ones from Django. Any that are here already stay as they are. */
+  addChat(messages: ChatMessage[]) {
+    const known = new Set(this.state.chat.map((m) => m.id))
+    const fresh = messages.filter((m) => !known.has(m.id))
+    if (!fresh.length) return
+    const chat = [...this.state.chat, ...fresh].sort((a, b) => Date.parse(a.at) - Date.parse(b.at))
+    this.set({ chat: chat.slice(-CHAT_KEPT) })
+  }
+
+  look(people: string[]) {
+    this.transport?.look(people)
+  }
+
+  tell(notice: string) {
+    this.set({ notice })
   }
 
   dismiss() {
@@ -135,13 +174,15 @@ export class Room {
     this.signaling.send('media_state', { audio: !!audio, video: !!video, screen: !!screen })
   }
 
-  private entered({ you, participants }: RoomSnapshot, access: RoomAccess, isNew: boolean) {
+  private entered({ you, participants, chat = [] }: RoomSnapshot, access: RoomAccess, isNew: boolean) {
     const before = new Map(this.state.people.map((p) => [p.id, p]))
     this.set({
       status: 'joined',
       me: you,
+      timer: this.timer,
       people: participants.map((p) => ({ tracks: {}, link: 'connecting', ...(isNew ? {} : before.get(p.id)), ...p })),
     })
+    this.addChat(chat)
     if (isNew || !this.transport) {
       this.transport?.close()
       const transport = this.makeTransport(access, {
@@ -176,6 +217,8 @@ export class Room {
     } else if (type === 'participant_left') {
       this.transport?.remove(data.id as string)
       this.set({ people: this.state.people.filter((p) => p.id !== data.id) })
+    } else if (type === 'chat') {
+      this.addChat([data as unknown as ChatMessage])
     } else if (type === 'raise_hand' || type === 'lower_hand') {
       const hand_raised = type === 'raise_hand'
       if (data.participant === this.state.me?.id) this.set({ me: { ...this.state.me!, hand_raised } })

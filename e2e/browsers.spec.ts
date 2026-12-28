@@ -27,7 +27,7 @@ for (const [name, engine, options] of [
       await press(student, 'Turn camera on')
       await flowing(teacher, 'frames')
       await flowing(teacher, 'loudness')
-      await press(teacher, /^Mute /)
+      await press(teacher, /^Mute (?!all)/)
       await expect(student.getByText(/The teacher muted you/)).toBeVisible()
     }
     await other.close()
