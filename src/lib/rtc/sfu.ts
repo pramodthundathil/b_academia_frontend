@@ -8,6 +8,20 @@ const AFTER_FAILURE = 1000
 const VOICES = 5
 const CAMERAS = 9
 
+// Pictures are sent in several qualities, lowest first, and the server picks one for each viewer.
+const QUALITIES: Record<Kind, RTCRtpEncodingParameters[] | undefined> = {
+  audio: undefined,
+  video: [
+    { rid: 'q', scaleResolutionDownBy: 4, maxBitrate: 150_000 },
+    { rid: 'h', scaleResolutionDownBy: 2, maxBitrate: 500_000 },
+    { rid: 'f', scaleResolutionDownBy: 1, maxBitrate: 1_200_000 },
+  ],
+  screen: [
+    { rid: 'q', scaleResolutionDownBy: 2, maxBitrate: 400_000 },
+    { rid: 'f', scaleResolutionDownBy: 1, maxBitrate: 1_500_000 },
+  ],
+}
+
 type Slots = { pc: string; audio: string[]; video: string[]; screen: string }
 
 /**
@@ -37,7 +51,7 @@ export class Sfu implements Transport {
       for (const kind of KINDS) {
         pc.addTransceiver(this.tracks.get(kind) ?? (kind === 'audio' ? 'audio' : 'video'), {
           direction: 'sendonly',
-          sendEncodings: kind === 'audio' ? undefined : [{ maxBitrate: kind === 'video' ? 1_200_000 : 1_500_000 }],
+          sendEncodings: QUALITIES[kind],
         })
       }
     })

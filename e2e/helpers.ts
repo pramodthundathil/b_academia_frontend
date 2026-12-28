@@ -44,12 +44,12 @@ export async function person(browser: Browser, email: string, password: string, 
   return page
 }
 
-type Flow = { audioPackets: number; frames: number; screenFrames: number; loudness: number; lost: number; resent: number }
+type Flow = { audioPackets: number; frames: number; screenFrames: number; loudness: number; lost: number; resent: number; width: number }
 
 /** What this browser is really receiving. Lines 0 to 4 are voices, 5 is the screen, the rest cameras. */
 export const receiving = (page: Page): Promise<Flow> =>
   page.evaluate(async () => {
-    const flow = { audioPackets: 0, frames: 0, screenFrames: 0, loudness: 0, lost: 0, resent: 0 }
+    const flow = { audioPackets: 0, frames: 0, screenFrames: 0, loudness: 0, lost: 0, resent: 0, width: 0 }
     for (const p of (window as unknown as { peers: RTCPeerConnection[] }).peers) {
       const lines = p.getTransceivers()
       if (p.connectionState !== 'connected' || lines[0].direction !== 'recvonly') continue
@@ -60,6 +60,7 @@ export const receiving = (page: Page): Promise<Flow> =>
         if (line < 5) flow.loudness += s.totalAudioEnergy ?? 0
         if (line === 5) flow.screenFrames += s.framesDecoded ?? 0
         if (line > 5) flow.frames += s.framesDecoded ?? 0
+        if (line > 5) flow.width = Math.max(flow.width, s.frameWidth ?? 0)
         flow.lost += s.nackCount ?? 0
         flow.resent += s.retransmittedPacketsReceived ?? 0
       }
@@ -102,7 +103,7 @@ export const press = (page: Page, name: string | RegExp) => page.getByRole('butt
 export async function badNetwork(loss: number) {
   const front = createSocket('udp4')
   const back = new Map<number, Socket>()
-  const net = { port: 0, cut: false, dropped: 0, close: () => [front, ...back.values()].forEach((s) => s.close()) }
+  const net = { port: 0, cut: false, dropped: 0, bitsPerSecond: Infinity, close: () => [front, ...back.values()].forEach((s) => s.close()) }
   const passes = () => {
     const ok = !net.cut && Math.random() >= loss
     if (!ok) net.dropped++
@@ -112,7 +113,15 @@ export async function badNetwork(loss: number) {
     let server = back.get(from.port)
     if (!server) {
       server = createSocket('udp4')
-      server.on('message', (reply) => passes() && front.send(reply, from.port, from.address))
+      let free = 0 // when the narrow line is done with everything before
+      server.on('message', (reply) => {
+        const now = performance.now()
+        const wait = Math.max(0, free - now)
+        if (!passes() || wait > 300) return // a queue of 300 ms, and then it overflows
+        free = now + wait + (reply.length * 8000) / net.bitsPerSecond
+        if (net.bitsPerSecond === Infinity) front.send(reply, from.port, from.address)
+        else setTimeout(() => front.send(reply, from.port, from.address, () => {}), free - now)
+      })
       back.set(from.port, server)
     }
     if (passes()) server.send(data, 40001, '127.0.0.1')

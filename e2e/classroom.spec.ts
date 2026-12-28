@@ -147,3 +147,33 @@ test('people on bad networks keep a moving picture, and come back after an outag
   net.close()
   teachers.close()
 })
+
+test('a narrow connection gets a smaller picture, and the better one when there is room again', async ({ browser }) => {
+  test.setTimeout(150_000)
+  const d = demo()
+  const net = await badNetwork(0)
+  const [teacher, student] = await Promise.all([person(browser, d.trainer1, d.password), person(browser, d.student1, d.password, net.port)])
+  await teacher.goto(d.trainer_page)
+  await press(teacher, /start live class/i)
+  await press(teacher, 'Join live class')
+  await press(teacher, 'Turn microphone on')
+  await press(teacher, 'Turn camera on')
+  await student.goto(d.student_page)
+  await press(student, 'Join live class')
+  const width = async () => (await receiving(student)).width
+  await expect.poll(width, { timeout: 30_000 }).toBe(1280)
+
+  net.bitsPerSecond = 450_000
+  await expect.poll(width, { timeout: 30_000 }).toBeLessThan(1280)
+  await student.waitForTimeout(3000)
+  const before = await receiving(student)
+  await student.waitForTimeout(8000)
+  const after = await receiving(student)
+  console.log('450 kbps for 8 s:', { frames: after.frames - before.frames, sound: after.audioPackets - before.audioPackets, width: after.width })
+  expect((after.frames - before.frames) / 8).toBeGreaterThan(10)
+  expect(after.audioPackets - before.audioPackets).toBeGreaterThan(360) // of 400
+
+  net.bitsPerSecond = Infinity
+  await expect.poll(width, { timeout: 75_000 }).toBe(1280)
+  net.close()
+})

@@ -126,7 +126,7 @@ function Classroom({ room }: { room: Room }) {
               video={p.video && p.tracks.video}
               isMuted={!p.audio}
               handRaised={p.hand_raised}
-              note={!p.connected ? 'Reconnecting…' : p.link === 'connecting' ? 'Connecting…' : undefined}
+              note={!p.connected ? 'Reconnecting…' : p.link === 'connecting' ? 'Connecting…' : p.video && !p.tracks.video ? 'Picture paused: weak connection' : undefined}
             >
               {isHost && p.role === 'student' && (
                 <span className="flex flex-wrap justify-end gap-1">
