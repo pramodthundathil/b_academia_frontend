@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useRef, useState } from 'react'
 import { Form, FormModal } from '../../components/Form'
 import { DataList } from '../../components/DataList'
 import { act, saved } from '../../components/toast'
@@ -47,20 +47,23 @@ export default function SettingsPage() {
           <Loaded query={branding}>
             {(values) =>
               can('academy.branding_manage') ? (
-                <Form
-                  values={values}
-                  fields={[
-                    { name: 'primary_color', label: 'Main colour', type: 'color', required: true },
-                    { name: 'secondary_color', label: 'Second colour', type: 'color', required: true },
-                    { name: 'support_email', label: 'Support email', type: 'email' },
-                    { name: 'support_phone', label: 'Support phone', type: 'tel' },
-                  ]}
-                  submit="Save branding"
-                  onSubmit={async (data) => {
-                    await api.patch('/academy/branding/', data)
-                    await saved('Branding saved')
-                  }}
-                />
+                <div className="space-y-5">
+                  <AcademyLogoField logo={values.logo} />
+                  <Form
+                    values={values}
+                    fields={[
+                      { name: 'primary_color', label: 'Main colour', type: 'color', required: true },
+                      { name: 'secondary_color', label: 'Second colour', type: 'color', required: true },
+                      { name: 'support_email', label: 'Support email', type: 'email' },
+                      { name: 'support_phone', label: 'Support phone', type: 'tel' },
+                    ]}
+                    submit="Save branding"
+                    onSubmit={async (data) => {
+                      await api.patch('/academy/branding/', data)
+                      await saved('Branding saved')
+                    }}
+                  />
+                </div>
               ) : (
                 <Details items={[['Support email', values.support_email], ['Support phone', values.support_phone]]} />
               )
@@ -128,6 +131,68 @@ export default function SettingsPage() {
       </div>
       {can('course.view') && <Categories />}
     </>
+  )
+}
+
+function AcademyLogoField({ logo }: { logo: string }) {
+  const inputRef = useRef<HTMLInputElement>(null)
+  const [busy, setBusy] = useState(false)
+
+  async function onFileChange(file: File | undefined) {
+    if (!file) return
+    setBusy(true)
+    try {
+      const form = new FormData()
+      form.append('file', file)
+      await api.post('/academy/branding/logo/', form)
+      await saved('Academy logo updated')
+    } finally {
+      setBusy(false)
+      if (inputRef.current) inputRef.current.value = ''
+    }
+  }
+
+  async function onRemove() {
+    setBusy(true)
+    try {
+      await api.delete('/academy/branding/logo/')
+      await saved('Academy logo removed')
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  return (
+    <div className="flex flex-wrap items-center gap-4 border-b border-line pb-4">
+      {logo ? (
+        <img src={logo} alt="Academy logo" className="size-14 rounded-lg border border-line bg-canvas object-contain p-1" />
+      ) : (
+        <div className="flex size-14 items-center justify-center rounded-lg border border-dashed border-line bg-canvas text-xs text-ink-3">
+          No logo
+        </div>
+      )}
+      <div className="min-w-0 flex-1">
+        <p className="text-sm font-medium">Academy logo</p>
+        <p className="text-xs text-ink-2">Shown in the top navigation bar. PNG, JPG, WEBP, or SVG up to 2 MB.</p>
+        <div className="mt-2 flex flex-wrap gap-2">
+          <input
+            ref={inputRef}
+            type="file"
+            accept="image/png,image/jpeg,image/webp,image/svg+xml"
+            className="hidden"
+            onChange={(e) => void onFileChange(e.target.files?.[0])}
+          />
+          <button type="button" className="btn-soft btn-sm" disabled={busy} onClick={() => inputRef.current?.click()}>
+            {busy ? 'Uploading…' : logo ? 'Change logo' : 'Upload logo'}
+          </button>
+          {logo && (
+            <button type="button" className="btn-soft btn-sm text-danger" disabled={busy} onClick={() => void onRemove()}>
+              Remove
+            </button>
+          )}
+        </div>
+      </div>
+    </div>
   )
 }
 

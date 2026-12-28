@@ -12,6 +12,7 @@
   --color-violet: var(--violet);
   --color-coral: var(--coral);
   --color-link: var(--violet-ink);
+  --color-link-deep: var(--violet-deep);
   --color-lilac: var(--lilac);
   --color-brand-soft: color-mix(in srgb, var(--brand) 9%, white);
   --color-ink: var(--ink);
@@ -36,6 +37,9 @@
 /* Each academy's own colours replace these after sign-in. */
 :root { --brand: var(--violet); --on-brand: #fff; }
 
+/* Where students learn: a white page, larger words, and a deeper violet. */
+.learn { --violet-ink: #4426cc; --violet-deep: #3619b0; --lilac: #eeebfe; --ink: #16132b; --ink-2: #5d5a73; --line: #e4e2ee; background: #fff; color: var(--ink); }
+
 @layer base {
   body { background: var(--bg); color: var(--ink); font-size: 14px; line-height: 1.5; -webkit-font-smoothing: antialiased; }
   h1, h2, h3 { font-family: var(--font-display); font-weight: 600; text-wrap: balance; }
@@ -54,6 +58,11 @@
   .card { @apply rounded-card border border-line bg-white p-5 shadow-card; }
   .btn-main { @apply btn bg-brand text-on-brand shadow-card hover:brightness-95; }
   .btn-plain { @apply btn border border-line bg-white hover:border-violet/40 hover:bg-canvas; }
+  .btn-solid { @apply btn min-h-11 rounded-[10px] bg-link font-semibold text-white hover:bg-link-deep; }
+  .btn-soft { @apply btn min-h-11 rounded-[10px] bg-lilac font-semibold text-link-deep hover:brightness-95; }
+  /* On the violet or dark parts of the learning pages. */
+  .btn-stage { @apply btn min-h-14 rounded-xl bg-white px-7 text-lg font-semibold text-link-deep hover:bg-lilac focus-visible:outline-white; }
+  .btn-stage-line { @apply btn min-h-14 rounded-xl border border-white/40 px-6 text-base font-semibold text-white hover:bg-white/10 focus-visible:outline-white; }
   .btn-bad { @apply btn bg-bad text-white hover:brightness-95; }
   .btn-icon { @apply inline-flex size-10 shrink-0 items-center justify-center rounded-xl text-ink-2 transition hover:bg-lilac hover:text-link; }
   .card-link { @apply rounded-card border border-line bg-white p-5 shadow-card transition hover:-translate-y-0.5 hover:border-violet/50 hover:shadow-pop; }

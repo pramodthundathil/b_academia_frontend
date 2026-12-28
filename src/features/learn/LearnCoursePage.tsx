@@ -1,185 +1,172 @@
 import type { ReactNode } from 'react'
+import { useState } from 'react'
 import { Link, useParams } from 'react-router'
+import { Description } from '../../components/Description'
 import { Icon } from '../../components/icons'
-import { Bar, Ring } from '../../components/Progress'
-import { Badge, Empty, Panel } from '../../components/ui'
-import { clock, date, money, when, words } from '../../lib/format'
+import { Empty } from '../../components/ui'
+import { clock, date, when } from '../../lib/format'
 import { useApi } from '../../lib/query'
-import type { LearnSubject, MyAssignmentRow, MyExam, MyLiveClass, Page } from '../../lib/types'
+import type { LearnCourse, LearnLesson, LearnSubject, MyAssignmentRow, MyLiveClass, Page } from '../../lib/types'
+import { PathSubject } from './CoursePath'
+import { goalOf } from './goal'
 import { useCourse } from './LearnLayout'
-import { StudentPayButton } from './StudentPayButton'
-import { AssignmentChip, ExamChip, examNext } from './work'
+import { assignmentNote } from './work'
 
+/** The course: what is next, the whole path, and what is due. A link to one subject opens it in the path. */
 export default function LearnCoursePage() {
-  const { id } = useParams()
-  const c = useCourse()
-  const all = c.total > 0 && c.done === c.total
+  const { id = '', subjectId } = useParams()
+  return <CourseHome key={subjectId} id={id} subjectId={subjectId} course={useCourse()} />
+}
+
+function CourseHome({ id, subjectId, course: c }: { id: string; subjectId?: string; course: LearnCourse }) {
+  const current = c.subjects.find((s) => s.lessons.some((l) => l.topics.some((t) => t.id === c.next?.id)))
+  const [open, setOpen] = useState(subjectId ?? current?.id ?? c.subjects[0]?.id ?? '')
+  const lessons = c.subjects.flatMap((s) => s.lessons)
+  const lessonsDone = lessons.filter((l) => l.state === 'completed').length
   return (
-    <div className="grid items-start gap-6 xl:grid-cols-[minmax(0,1fr)_20rem]">
-      <div className="min-w-0 space-y-6">
-        <section className="relative overflow-hidden rounded-card p-6 text-white sm:p-8" style={{ background: 'var(--stage-gradient)' }}>
-          <svg viewBox="22 22 56 56" aria-hidden className="absolute -right-8 -bottom-24 hidden h-80 opacity-15 sm:block">
-            <path d="M22 32 32 22h4v56H22zM40 22h22a12 12 0 0 1 0 24H40zM40 50h24a14 14 0 0 1 0 28H40z" fill="#fff" />
-          </svg>
-          <div className="relative flex flex-wrap items-center gap-6">
-            <span className="rounded-full bg-white p-1.5">
-              <Ring percent={c.percent} label="Course progress" size={88} />
-            </span>
-            <div className="min-w-0 flex-1 basis-60">
-              <p className="text-white/85">{c.next ? (c.done ? 'Carry on with' : 'Start with') : all ? 'Well done' : 'Welcome'}</p>
-              <h1 className="mt-1 text-2xl break-words">{c.next ? c.next.topic : c.title}</h1>
-              <p className="mt-1 text-white/85">{c.next ? `${c.next.subject}, ${c.next.lesson}` : all ? 'You have finished everything in this course.' : 'Choose a subject to begin.'}</p>
+    <div className="text-base">
+      <UpNext id={id} course={c} subject={current} />
+      <div className="mt-10 grid gap-x-16 gap-y-12 lg:grid-cols-[minmax(0,1fr)_20rem]">
+        <div className="min-w-0">
+          <section aria-labelledby="path-title">
+            <div className="mb-3 flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
+              <h2 id="path-title" className="text-[22px]">Course path</h2>
+              <p className="text-ink-2">
+                {lessonsDone} of {lessons.length} {lessons.length === 1 ? 'lesson' : 'lessons'} done
+              </p>
             </div>
-            {c.next && (
-              <Link to={`/learn/${id}/topics/${c.next.id}`} className="btn bg-white text-link shadow-pop hover:bg-lilac focus-visible:outline-white">
-                <Icon name="play" /> {c.next.position > 5 ? `Resume at ${clock(c.next.position)}` : c.done ? 'Continue' : 'Start'}
-              </Link>
-            )}
-          </div>
-        </section>
-        <section>
-          <h2 className="mb-3 text-lg">Subjects</h2>
-          {c.subjects.length === 0 && (
-            <div className="card">
-              <Empty>Nothing has been added to this course yet.</Empty>
-            </div>
-          )}
-          <ul className="grid gap-4 sm:grid-cols-2">
-            {c.subjects.map((s, i) => (
-              <li key={s.id} className="flex *:flex-1">
-                <SubjectCard subject={s} number={i + 1} to={`/learn/${id}/subjects/${s.id}`} />
-              </li>
-            ))}
-          </ul>
-        </section>
-        {c.description && (
-          <section className="card">
-            <h2 className="mb-2 text-base">About this course</h2>
-            <p className="max-w-3xl whitespace-pre-line text-ink-2">{c.description}</p>
+            {c.subjects.length === 0 && <Empty>Nothing has been added to this course yet.</Empty>}
+            <ol>
+              {c.subjects.map((s, i) => (
+                <PathSubject key={s.id} courseId={id} subject={s} number={i + 1} open={open === s.id} current={s === current} onToggle={() => setOpen(open === s.id ? '' : s.id)} nextId={c.next?.id} jump={s.id === subjectId} />
+              ))}
+            </ol>
           </section>
-        )}
+          {c.description && (
+            <section className="mt-12">
+              <h2 className="mb-3 text-[22px]">About this course</h2>
+              <Description text={c.description} title={c.title} className="max-w-[65ch] text-ink-2" />
+            </section>
+          )}
+        </div>
+        <aside className="space-y-10">
+          <Due id={id} />
+          <LiveClasses id={id} />
+          <p className="text-[15px] text-ink-2">You can use this course until {date(c.access_expires_at)}.</p>
+        </aside>
       </div>
-      <aside className="space-y-6">
-        <LiveClasses courseId={id!} />
-        <ToDo courseId={id!} />
-        <Exams courseId={id!} />
-        <p className="flex items-center gap-2 px-1 text-ink-2">
-          <Icon name="calendar" className="size-[18px]" /> Your access ends on {date(c.access_expires_at)}
-        </p>
-      </aside>
     </div>
   )
 }
 
-function SubjectCard({ subject: s, number, to }: { subject: LearnSubject; number: number; to: string }) {
-  if (s.has_access === false) {
-    return (
-      <div className="card flex flex-col bg-neutral-bg">
-        <div className="flex items-start justify-between gap-3">
-          <div className="flex items-start gap-4">
-            <span className="notch flex size-11 shrink-0 items-center justify-center bg-line font-display text-lg font-semibold text-ink-2">
-              {number}
+function UpNext({ id, course: c, subject }: { id: string; course: LearnCourse; subject?: LearnSubject }) {
+  const next = c.next
+  const lesson = subject?.lessons.find((l) => l.topics.some((t) => t.id === next?.id))
+  const topic = lesson?.topics.find((t) => t.id === next?.id)
+  const all = c.total > 0 && c.done === c.total
+  const what = topic?.videos ? 'video' : 'topic'
+  return (
+    <section aria-labelledby="next-title" className="mt-6 rounded-2xl bg-link px-5 py-4 text-white sm:px-6 sm:py-5">
+      <div className="flex flex-wrap items-center gap-x-8 gap-y-4">
+        <div className="min-w-0 flex-1 basis-72">
+          <p className="text-sm text-[#dcd5ff]">{next ? 'Up next' : all ? 'Well done' : 'Welcome'}</p>
+          <h2 id="next-title" className="my-0.5 text-lg leading-snug break-words sm:text-xl">
+            {next ? next.topic : all ? 'You have finished this course' : 'Your lessons will appear here'}
+          </h2>
+          <p className="text-sm text-[#dcd5ff]">{next ? `${next.lesson}, in ${next.subject}` : all ? 'You can go back to any lesson whenever you like.' : 'Choose a subject below to begin.'}</p>
+        </div>
+        {(next || all) && (
+          <Link to={next ? `/learn/${id}/topics/${next.id}` : `/learn/${id}/scorecard`} className="btn min-h-11 bg-white px-5 font-semibold text-link-deep hover:bg-lilac focus-visible:outline-white max-sm:w-full">
+            <Icon name={next ? 'play' : 'award'} className="size-4" />
+            {!next ? 'See your score card' : next.position > 5 ? `Resume at ${clock(next.position)}` : topic?.state === 'in_progress' ? `Continue ${what}` : `Start ${what}`}
+          </Link>
+        )}
+      </div>
+      {subject && lesson && <Steps subject={subject} lesson={lesson} />}
+    </section>
+  )
+}
+
+/** The topics of the current lesson as a thin bar, each as wide as it is long. */
+function Steps({ subject, lesson }: { subject: LearnSubject; lesson: LearnLesson }) {
+  return (
+    <div className="mt-4 flex flex-wrap items-center gap-x-4 gap-y-2">
+      <ol className="flex min-w-0 flex-1 basis-60 gap-1">
+        {lesson.topics.map((t) => (
+          <li key={t.id} className={`h-1.5 rounded-full ${t.state === 'completed' ? 'bg-white' : 'bg-[#7c66e6]'}`} style={{ flex: `${t.minutes || 10} 1 0` }}>
+            <span className="sr-only">
+              {t.title}
+              {t.state === 'completed' && ', done'}
             </span>
-            <div className="min-w-0">
-              <h3 className="text-base break-words">{s.title}</h3>
-              {s.description && <p className="mt-1 line-clamp-2 text-ink-2">{words(s.description)}</p>}
-            </div>
-          </div>
-          <Badge value={s.payment_status ?? 'pending'} />
-        </div>
-        <div className="mt-auto flex flex-wrap items-center justify-between gap-3 pt-5">
-          <p className="text-sm text-ink-2">
-            {s.amount ? `Pay ${money(s.amount)} to unlock this subject.` : 'Payment required to unlock.'}
-          </p>
-          {s.subject_access_id && <StudentPayButton subjectAccessId={s.subject_access_id} amount={s.amount} />}
-        </div>
-      </div>
-    )
-  }
-  const n = s.lessons.length
-  return (
-    <Link to={to} className="card-link flex flex-col">
-      <div className="flex items-start gap-4">
-        <span className="notch flex size-11 shrink-0 items-center justify-center bg-lilac font-display text-lg font-semibold text-link">{number}</span>
-        <div className="min-w-0">
-          <h3 className="text-base break-words">{s.title}</h3>
-          {s.description && <p className="mt-1 line-clamp-2 text-ink-2">{words(s.description)}</p>}
-        </div>
-      </div>
-      <div className="mt-auto pt-5">
-        <Bar percent={s.percent} label={`${s.title} progress`} />
-        <p className="mt-2 flex justify-between gap-2">
-          <span className="text-ink-2">
-            {s.lessons_done} of {n} {n === 1 ? 'lesson' : 'lessons'}
-          </span>
-          <span className="inline-flex items-center gap-1 font-medium text-link">
-            {s.percent === 100 ? 'Review' : s.done ? 'Continue' : 'Start'} <Icon name="next" className="size-4" />
-          </span>
-        </p>
-      </div>
-    </Link>
-  )
-}
-
-function LiveClasses({ courseId }: { courseId: string }) {
-  const { data } = useApi<Page<MyLiveClass>>(`/learn/courses/${courseId}/live-classes/?page_size=4`)
-  const active = data?.results.filter((lc) => lc.status === 'live' || lc.status === 'scheduled') ?? []
-  if (!active.length) return null
-  return (
-    <Panel title="Live classes" icon="video" action={<Link to={`/learn/${courseId}/live`} className="link">See all</Link>}>
-      <ul className="divide-y divide-line">
-        {active.slice(0, 3).map((lc) => (
-          <Row
-            key={lc.id}
-            to={`/learn/${courseId}/live/${lc.id}`}
-            title={lc.title}
-            note={`${lc.lesson_title} · ${when(lc.scheduled_at)}`}
-            chip={lc.is_locked ? <Badge value="ended">Closed</Badge> : <Badge value={lc.status} />}
-          />
+          </li>
         ))}
-      </ul>
-    </Panel>
+      </ol>
+      <p className="text-sm text-[#dcd5ff]">{goalOf(subject, lesson)}</p>
+    </div>
   )
 }
 
-/** The first few pieces of work still to hand in. */
-function ToDo({ courseId }: { courseId: string }) {
-  const { data } = useApi<Page<MyAssignmentRow>>(`/learn/courses/${courseId}/assignments/?show=todo&page_size=3`)
+function Due({ id }: { id: string }) {
+  const { data } = useApi<Page<MyAssignmentRow>>(`/learn/courses/${id}/assignments/?show=todo&page_size=3`)
   if (!data?.count) return null
   return (
-    <Panel title="To hand in" icon="pencil" action={<Link to={`/learn/${courseId}/assignments`} className="link">See all</Link>}>
-      <ul className="divide-y divide-line">
-        {data.results.map((a) => (
-          <Row key={a.id} to={`/learn/${courseId}/assignments/${a.id}`} title={a.title} note={a.due_at ? `Due ${when(a.due_at)}` : 'Open any time'} chip={<AssignmentChip assignment={a} />} />
-        ))}
-      </ul>
-    </Panel>
+    <Dated title="Assignments due" all={`/learn/${id}/assignments`} more={data.count > data.results.length}>
+      {data.results.map((a) => {
+        const { text, late } = assignmentNote(a)
+        return <DatedRow key={a.id} to={`/learn/${id}/assignments/${a.id}`} at={a.due_at} title={a.title} note={text} late={late} />
+      })}
+    </Dated>
   )
 }
 
-function Exams({ courseId }: { courseId: string }) {
-  const { data } = useApi<Page<MyExam>>(`/learn/courses/${courseId}/exams/?page_size=3`)
-  if (!data?.count) return null
+function LiveClasses({ id }: { id: string }) {
+  const { data } = useApi<Page<MyLiveClass>>(`/learn/courses/${id}/live-classes/?page_size=4`)
+  const coming = data?.results.filter((lc) => lc.status === 'live' || lc.status === 'scheduled') ?? []
+  if (!coming.length) return null
   return (
-    <Panel title="Exams" icon="exam" action={<Link to={`/learn/${courseId}/exams`} className="link">See all</Link>}>
-      <ul className="divide-y divide-line">
-        {data.results.map((e) => (
-          <Row key={e.id} to={`/learn/${courseId}/exams/${e.id}`} title={e.title} note={examNext(e)} chip={<ExamChip exam={e} />} />
-        ))}
-      </ul>
-    </Panel>
+    <Dated title="Live classes" all={`/learn/${id}/live`} more>
+      {coming.slice(0, 3).map((lc) => (
+        <DatedRow key={lc.id} to={`/learn/${id}/live/${lc.id}`} at={lc.scheduled_at} title={lc.title} note={lc.status === 'live' ? 'Live now' : when(lc.scheduled_at)} />
+      ))}
+    </Dated>
   )
 }
 
-function Row({ to, title, note, chip }: { to: string; title: string; note: string; chip: ReactNode }) {
+function Dated({ title, all, more, children }: { title: string; all: string; more: boolean; children: ReactNode }) {
   return (
-    <li>
-      <Link to={to} className="block px-5 py-3 hover:bg-canvas">
-        <span className="flex items-start justify-between gap-3">
-          <span className="min-w-0 font-medium break-words">{title}</span>
-          {chip}
+    <section>
+      <div className="mb-3 flex items-baseline justify-between gap-3">
+        <h2 className="text-[22px]">{title}</h2>
+        {more && (
+          <Link to={all} aria-label={`See all: ${title}`} className="link">
+            See all
+          </Link>
+        )}
+      </div>
+      <ul>{children}</ul>
+    </section>
+  )
+}
+
+function DatedRow({ to, at, title, note, late }: { to: string; at: string | null; title: string; note: string; late?: boolean }) {
+  const day = at ? new Date(at) : null
+  return (
+    <li className="border-t border-line">
+      <Link to={to} className="group flex items-center gap-4 py-4">
+        <span aria-hidden className={`flex h-14 w-13 shrink-0 flex-col items-center justify-center rounded-[10px] ${late ? 'bg-bad-bg text-bad' : 'bg-lilac text-link-deep'}`}>
+          {day ? (
+            <>
+              <span className="font-display text-xl leading-none font-semibold">{day.getDate()}</span>
+              <span className="mt-1 text-sm leading-none">{day.toLocaleDateString('en-IN', { month: 'short' })}</span>
+            </>
+          ) : (
+            <Icon name="pencil" />
+          )}
         </span>
-        <span className="mt-0.5 block text-xs text-ink-2">{note}</span>
+        <span className="min-w-0">
+          <span className="block leading-snug font-medium break-words group-hover:text-link">{title}</span>
+          <span className={`block text-[15px] ${late ? 'text-bad' : 'text-ink-2'}`}>{note}</span>
+        </span>
       </Link>
     </li>
   )

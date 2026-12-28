@@ -144,9 +144,12 @@ export function Shell() {
   const days = me.academy.trial_days_left
   // Nothing to press by accident while taking an exam.
   const exam = pathname.includes('/attempts/') && pathname.startsWith('/learn/')
+  // Students learn on a plain white page, and a lesson has the screen to itself.
+  const learning = top && pathname.startsWith('/learn/')
+  const lesson = learning ? pathname.match(/^(\/learn\/[^/]+)\/topics\//)?.[1] : undefined
   const footer = [...groups.flatMap((g) => g.items).filter((i) => i.to !== '/profile').slice(0, 3), { label: 'Profile', to: '/profile' }]
   return (
-    <div className={`flex min-h-screen flex-col transition-[padding] duration-200 ${top ? '' : small ? 'lg:pl-(--side-small)' : 'lg:pl-(--side)'}`}>
+    <div className={`flex min-h-screen flex-col transition-[padding] duration-200 ${top ? '' : small ? 'lg:pl-(--side-small)' : 'lg:pl-(--side)'} ${learning ? 'learn' : ''}`}>
       <a href="#main" className="sr-only focus:not-sr-only focus:absolute focus:z-50 focus:bg-white focus:p-3">
         Skip to content
       </a>
@@ -169,52 +172,76 @@ export function Shell() {
         </aside>
       )}
 
-      <div className="sticky top-0 z-30">
-        <header className="relative z-20 border-b border-line bg-white/95 backdrop-blur">
-          <div className="mx-auto flex h-16 max-w-7xl items-center gap-3 px-4 sm:px-6 lg:px-8">
-            <Link to="/" aria-label="B Academia, home" className={top ? '' : 'lg:hidden'}>
-              <Mark className={top ? 'size-9 lg:hidden' : 'size-9'} />
-              {top && <Logo className="hidden h-8 lg:block" />}
+      {lesson ? (
+        <header className="border-b border-line">
+          <div className="mx-auto flex h-16 max-w-7xl items-center justify-between gap-5 px-4 text-base sm:px-6 lg:px-8">
+            <Link to={lesson} className="inline-flex min-h-11 items-center gap-2 font-medium hover:text-link">
+              <Icon name="back" /> Back to course
             </Link>
-            <div className={`min-w-0 leading-tight ${top ? 'max-md:flex-1 md:max-xl:hidden lg:border-l lg:border-line lg:pl-4' : 'flex-1'}`}>
-              <p className="truncate font-display font-semibold">{me.academy.name}</p>
-              <p className="text-xs text-ink-2">{portal}</p>
-            </div>
-            {top && (
-              <div className="hidden flex-1 justify-center md:flex">
-                <TopNav groups={groups} />
-              </div>
-            )}
-            {shortcuts.length > 0 && (
-              <Menu right plain className="btn-main px-3" name="Add new" label={<><Icon name="plus" className="size-5" /><span className="max-sm:sr-only">Add new</span></>}>
-                {shortcuts.map((s) => (
-                  <Link key={s.to} to={s.to} className={row}>
-                    <Icon name={s.icon} className="size-5 text-link" /> {s.label}
-                  </Link>
-                ))}
-              </Menu>
-            )}
-            <NotificationsMenu />
-            <Menu right plain name={`Account: ${me.user.full_name}`} className="rounded-full p-0.5 hover:bg-canvas" label={<Avatar name={me.user.full_name} />}>
-              <div className="flex items-center gap-3 px-3 py-2">
-                <Avatar name={me.user.full_name} />
-                <div className="min-w-0">
-                  <p className="truncate font-medium">{me.user.full_name}</p>
-                  <p className="text-xs text-ink-2">{me.role.name}</p>
-                </div>
-              </div>
-              <hr className="my-2 border-line" />
-              <NavLink to="/profile" className={row}>
-                <Icon name="user" className="size-5 text-ink-2" /> Profile
-              </NavLink>
-              <button type="button" className={row} onClick={signOutNow}>
-                <Icon name="out" className="size-5 text-ink-2" /> Sign out
-              </button>
-            </Menu>
+            <Link to="/" aria-label="B Academia, home">
+              <Logo />
+            </Link>
           </div>
         </header>
-        <div ref={setPlace} className="relative z-10" />
-      </div>
+      ) : (
+        <div className="sticky top-0 z-30">
+          <header className="relative z-20 border-b border-line bg-white/95 backdrop-blur">
+            <div className="mx-auto flex h-16 max-w-7xl items-center gap-3 px-4 sm:px-6 lg:px-8">
+              <Link to="/" aria-label="B Academia, home" className={top ? '' : 'lg:hidden'}>
+                <Mark className={top ? 'size-9 lg:hidden' : 'size-9'} />
+                {top && <Logo className="hidden h-8 lg:block" />}
+              </Link>
+              <div className={`min-w-0 leading-tight ${top ? 'max-md:flex-1 md:max-xl:hidden lg:border-l lg:border-line lg:pl-4' : 'flex-1'}`}>
+                <div className="flex items-center gap-2.5">
+                  {me.academy.logo && (
+                    <img
+                      src={me.academy.logo}
+                      alt={`${me.academy.name} logo`}
+                      className="size-8 shrink-0 rounded object-contain"
+                    />
+                  )}
+                  <div className="min-w-0">
+                    <p className="truncate font-display font-semibold">{me.academy.name}</p>
+                    <p className="text-xs text-ink-2">{portal}</p>
+                  </div>
+                </div>
+              </div>
+              {top && (
+                <div className="hidden flex-1 justify-center md:flex">
+                  <TopNav groups={groups} />
+                </div>
+              )}
+              {shortcuts.length > 0 && (
+                <Menu right plain className="btn-main px-3" name="Add new" label={<><Icon name="plus" className="size-5" /><span className="max-sm:sr-only">Add new</span></>}>
+                  {shortcuts.map((s) => (
+                    <Link key={s.to} to={s.to} className={row}>
+                      <Icon name={s.icon} className="size-5 text-link" /> {s.label}
+                    </Link>
+                  ))}
+                </Menu>
+              )}
+              <NotificationsMenu />
+              <Menu right plain name={`Account: ${me.user.full_name}`} className="rounded-full p-0.5 hover:bg-canvas" label={<Avatar name={me.user.full_name} />}>
+                <div className="flex items-center gap-3 px-3 py-2">
+                  <Avatar name={me.user.full_name} />
+                  <div className="min-w-0">
+                    <p className="truncate font-medium">{me.user.full_name}</p>
+                    <p className="text-xs text-ink-2">{me.role.name}</p>
+                  </div>
+                </div>
+                <hr className="my-2 border-line" />
+                <NavLink to="/profile" className={row}>
+                  <Icon name="user" className="size-5 text-ink-2" /> Profile
+                </NavLink>
+                <button type="button" className={row} onClick={signOutNow}>
+                  <Icon name="out" className="size-5 text-ink-2" /> Sign out
+                </button>
+              </Menu>
+            </div>
+          </header>
+          <div ref={setPlace} className="relative z-10" />
+        </div>
+      )}
 
       {open && (
         <div className="fixed inset-0 z-50 lg:hidden">
@@ -270,11 +297,11 @@ export function Shell() {
             </Suspense>
           </SubNavPlace>
         </main>
-        <div className={exam ? '' : top ? 'max-md:pb-16' : 'max-lg:pb-16'}>
+        <div className={exam || lesson ? '' : top ? 'max-md:pb-16' : 'max-lg:pb-16'}>
           <Footer links={footer} />
         </div>
       </div>
-      {!exam && <BottomBar items={bottom} top={top} onMore={top && groups.flatMap((g) => g.items).length <= bottom.length ? undefined : () => setOpen(true)} />}
+      {!exam && !lesson && <BottomBar items={bottom} top={top} onMore={top && groups.flatMap((g) => g.items).length <= bottom.length ? undefined : () => setOpen(true)} />}
     </div>
   )
 }

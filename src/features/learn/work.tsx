@@ -1,4 +1,4 @@
-import { marks, when } from '../../lib/format'
+import { due, marks, when } from '../../lib/format'
 import type { ExamActivity, MyAssignmentRow, MyExam } from '../../lib/types'
 
 const GOOD = 'bg-ok-bg text-ok'
@@ -24,6 +24,13 @@ export function AssignmentChip({ assignment: a }: { assignment: MyAssignmentRow 
   const late = a.due_at && new Date(a.due_at) < new Date() && (a.state === 'todo' || a.state === 'draft')
   const [text, style] = late ? ['Overdue', BAD] : ASSIGNMENT[a.state]
   return <Chip text={text} style={style} />
+}
+
+/** One line on where an assignment stands. */
+export function assignmentNote(a: MyAssignmentRow): { text: string; late: boolean } {
+  if (a.state === 'graded') return { text: `Marked, ${marks(a.marks)} of ${a.max_marks}`, late: false }
+  if (a.state !== 'todo' && a.state !== 'draft') return { text: ASSIGNMENT[a.state][0], late: a.state !== 'submitted' }
+  return a.due_at ? due(a.due_at) : { text: 'Open any time', late: false }
 }
 
 const EXAM: Record<MyExam['state'], [string, string]> = {

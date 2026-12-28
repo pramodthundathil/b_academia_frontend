@@ -15,6 +15,7 @@ export type Me = {
     timezone: string
     currency: string
     primary_color: string
+    logo?: string
     secondary_color: string
     trial_days_left: number | null
     razorpay_key_id?: string
@@ -238,7 +239,10 @@ export type Enrollment = {
   student_id: string
   student_email: string
   course: string
-  course_id: string
+  /** Empty when the course was deleted. */
+  course_id: string | null
+  course_deleted: boolean
+  course_status: 'draft' | 'published' | 'archived' | null
   plan: string
   plan_price: string
   currency: string
@@ -315,6 +319,7 @@ export type AcademySettings = {
   states: Option[]
 }
 export type Branding = {
+  logo: string
   primary_color: string
   secondary_color: string
   support_email: string

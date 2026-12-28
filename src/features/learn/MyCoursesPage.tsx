@@ -67,14 +67,19 @@ function UpcomingLiveClasses() {
 }
 
 function CourseCard({ course: c }: { course: MyCourse }) {
-  const pendingCourse = c.access_scope === 'course' && c.payment_status === 'pending' && c.status === 'active'
+  const deleted = Boolean(c.course_deleted)
+  const pendingCourse = !deleted && c.access_scope === 'course' && c.payment_status === 'pending' && c.status === 'active'
   return (
-    <article className={`card flex flex-col overflow-hidden p-0 ${c.has_access || pendingCourse ? '' : 'opacity-75'}`}>
+    <article className={`card flex flex-col overflow-hidden p-0 ${!deleted && (c.has_access || pendingCourse) ? '' : 'opacity-75'}`}>
       <Cover title={c.course} />
       <div className="flex flex-1 flex-col p-5">
         <div className="flex items-start justify-between gap-2">
           <h2 className="text-lg break-words">{c.course}</h2>
-          {(c.payment_status === 'pending' || c.payment_status === 'partial') && <Badge value={c.payment_status} />}
+          {deleted ? (
+            <span className="badge bg-ink/10 text-ink-2">Withdrawn</span>
+          ) : (
+            (c.payment_status === 'pending' || c.payment_status === 'partial') && <Badge value={c.payment_status} />
+          )}
         </div>
         {c.description && <p className="mt-1 line-clamp-2 text-ink-2">{c.description}</p>}
         {c.access_scope === 'subjects' && c.subject_accesses.length > 0 && (
@@ -101,15 +106,17 @@ function CourseCard({ course: c }: { course: MyCourse }) {
           <p className="mt-2 flex flex-wrap justify-between gap-2 text-ink-2">
             <span>{c.percent}% complete</span>
             <span>
-              {c.has_access
-                ? `Until ${date(c.access_expires_at)}`
-                : pendingCourse
-                  ? 'Pay to unlock access'
-                  : 'Closed. Ask your academy.'}
+              {deleted
+                ? 'Course withdrawn'
+                : c.has_access
+                  ? `Until ${date(c.access_expires_at)}`
+                  : pendingCourse
+                    ? 'Pay to unlock access'
+                    : 'Closed. Ask your academy.'}
             </span>
           </p>
           <div className="mt-4 flex flex-wrap gap-2 *:flex-1">
-            {c.has_access && (
+            {!deleted && c.has_access && (
               <Link to={`/learn/${c.course_id}`} className="btn-main">
                 <Icon name="play" className="size-4" /> {c.percent === 0 ? 'Start' : c.percent === 100 ? 'Review' : 'Continue'}
               </Link>

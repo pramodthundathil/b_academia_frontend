@@ -78,7 +78,7 @@ export const router = createBrowserRouter([
         element: page(() => import('../features/learn/LearnLayout')),
         children: [
           { index: true, element: page(() => import('../features/learn/LearnCoursePage')) },
-          { path: 'subjects/:subjectId', element: page(() => import('../features/learn/SubjectPage')) },
+          { path: 'subjects/:subjectId', element: page(() => import('../features/learn/LearnCoursePage')) },
           { path: 'topics/:topicId', element: page(() => import('../features/learn/TopicPage')) },
           { path: 'live', element: page(() => import('../features/learn/LearnLiveClassesPage')) },
           { path: 'live/:liveClassId', element: page(() => import('../features/learn/LearnLiveRoomPage')) },

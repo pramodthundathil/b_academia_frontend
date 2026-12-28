@@ -8,6 +8,8 @@ import type { Material, ReadingProgress, ReadingUpdate } from '../../lib/types'
 
 type Props<T> = {
   materials: T[]
+  /** The roomier rows of the learning pages. */
+  roomy?: boolean
   /** Shown beside the title, for example whether it must be read. */
   note?: (m: T) => ReactNode
   tools?: (m: T) => ReactNode
@@ -20,29 +22,31 @@ type Props<T> = {
 const ICONS = { recording: 'video', reference: 'file', link: 'link' } as const
 
 /** Recordings, files and links, opened inside the page where possible. */
-export function FileList<T extends Material>({ materials, note, tools, onOpen, onRead }: Props<T>) {
+export function FileList<T extends Material>({ materials, roomy, note, tools, onOpen, onRead }: Props<T>) {
   const [openId, setOpenId] = useState('')
+  const action = roomy ? 'btn-soft' : 'link'
   return (
-    <ul className="divide-y divide-line">
+    <ul className={`divide-y divide-line ${roomy ? 'border-y border-line' : ''}`}>
       {materials.map((m) => {
         const open = openId === m.id
         return (
           <li key={m.id} className="py-3">
-            <div className="flex flex-wrap items-start justify-between gap-x-4 gap-y-1">
+            <div className={`flex justify-between gap-x-4 gap-y-1 ${roomy ? 'items-center' : 'flex-wrap items-start'}`}>
               <div className="flex min-w-0 gap-3">
                 <span className="flex size-9 shrink-0 items-center justify-center rounded-lg bg-lilac text-link">
                   <Icon name={ICONS[m.kind]} />
                 </span>
                 <div className="min-w-0 break-words">
                   <p className="font-medium">
-                    {m.title} {m.size > 0 && <span className="font-normal text-ink-2">{fileSize(m.size)}</span>} {note?.(m)}
+                    {m.title} {m.size > 0 && <span className="font-normal text-ink-2">{fileSize(m.size)}</span>} {!roomy && note?.(m)}
                   </p>
+                  {roomy && <p className="text-[15px] text-ink-2">{note?.(m)}</p>}
                   {m.description && <p className="whitespace-pre-line text-ink-2">{m.description}</p>}
                 </div>
               </div>
-              <span className="flex flex-wrap items-center gap-4 py-1.5">
+              <span className={`flex items-center py-1.5 ${roomy ? 'shrink-0 gap-2 max-sm:flex-col' : 'flex-wrap gap-4'}`}>
                 {m.kind === 'link' ? (
-                  <a href={m.link} target="_blank" rel="noreferrer" className="link" onClick={() => onOpen?.(m)}>
+                  <a href={m.link} target="_blank" rel="noreferrer" className={action} onClick={() => onOpen?.(m)}>
                     Open link
                   </a>
                 ) : (
@@ -50,7 +54,7 @@ export function FileList<T extends Material>({ materials, note, tools, onOpen, o
                     {m.view && (
                       <button
                         type="button"
-                        className="link"
+                        className={action}
                         aria-expanded={open}
                         onClick={() => {
                           setOpenId(open ? '' : m.id)
@@ -61,7 +65,7 @@ export function FileList<T extends Material>({ materials, note, tools, onOpen, o
                       </button>
                     )}
                     {m.kind !== 'recording' && m.view !== 'pdf' && (
-                      <a href={`${m.link}?download`} className="link" onClick={() => onOpen?.(m)}>
+                      <a href={`${m.link}?download`} className={action} onClick={() => onOpen?.(m)}>
                         Download
                       </a>
                     )}

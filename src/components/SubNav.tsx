@@ -50,7 +50,7 @@ export function SubNav({ title, courses = [], all, tabs, children }: Props) {
         <nav ref={strip} aria-label="Course" className="-mb-px flex max-w-full flex-1 gap-1 overflow-x-auto [scrollbar-width:thin]">
           {tabs.map((t) => (
             <Link key={t.to} to={t.to} aria-current={t.active ? 'page' : undefined} className={`flex min-h-12 items-center gap-2 border-b-2 px-2.5 font-medium whitespace-nowrap ${t.active ? 'border-brand text-ink' : 'border-transparent text-ink-2 hover:text-ink'}`}>
-              {t.icon && <Icon name={t.icon} className={`size-[18px] ${t.active ? 'text-brand' : ''}`} />}
+              {t.icon && <Icon name={t.icon} className={`size-[18px] md:max-xl:hidden ${t.active ? 'text-brand' : ''}`} />}
               {t.label}
             </Link>
           ))}
