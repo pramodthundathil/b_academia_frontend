@@ -37,6 +37,7 @@ const person = (id: string, more: Partial<Person> = {}): Person => ({
 })
 const access: RoomAccess = {
   ws_path: '/rt/ws', ticket: 'T', ice_servers: [], started_at: '2026-01-01T10:00:00Z', duration_minutes: 40, server_time: '2026-01-01T10:05:00Z',
+  ends_at: '2026-01-01T10:40:00Z', extend_minutes: 10, extensions_left: 2,
 }
 const last = () => FakeSocket.all.at(-1)!
 
@@ -200,7 +201,33 @@ describe('people and media', () => {
     vi.setSystemTime(new Date('2030-05-05T00:00:00Z')) // a wrong clock
     const { room } = await inside()
     expect(Date.now() - room.state.timer!.startedAt).toBeCloseTo(5 * 60_000, -3)
-    expect(room.state.timer!.minutes).toBe(40)
+    expect(room.state.timer!.endsAt - Date.now()).toBeCloseTo(35 * 60_000, -3)
+    expect(room.state.isEnding).toBe(false)
+  })
+
+  it('counts down after a warning, and stops when the teacher adds time', async () => {
+    const { room, enter } = visit()
+    room.join()
+    await settle()
+    enter()
+    last().get('time_warning', { seconds_left: 300 })
+    expect(room.state.isEnding).toBe(true)
+    expect(room.state.timer!.endsAt - Date.now()).toBe(300_000)
+    last().get('time_extended', { seconds_left: 900, minutes: 10, extensions_left: 1 })
+    expect(room.state).toMatchObject({ isEnding: false, extension: { minutes: 10, left: 1 }, notice: 'The class was extended by 10 minutes.' })
+    expect(room.state.timer!.endsAt - Date.now()).toBe(900_000)
+  })
+
+  it('tells a class whose time is up from one that the teacher ended', async () => {
+    for (const [reason, end] of [['time_up', 'time_up'], ['ended', 'class_ended']]) {
+      const { room, enter } = visit()
+      room.join()
+      await settle()
+      enter()
+      last().get('room_closed', { reason })
+      last().onclose?.({ code: 4004 })
+      expect(room.state.ended?.reason).toBe(end)
+    }
   })
 
   it('explains a blocked camera, and stops a camera that arrives after leaving', async () => {

@@ -20,6 +20,8 @@ type Props<T> = {
   empty: ReactNode
   /** Show cards instead of a table. */
   card?: (row: T) => ReactNode
+  /** Extra classes for a table row, to make some rows stand out. */
+  rowClass?: (row: T) => string
   /** A button beside the search. */
   action?: ReactNode
 }
@@ -28,7 +30,7 @@ const PAGE_SIZE = 20
 const MOST_PILLS = 5
 
 /** Every list in the app. Paging, search, filters and sorting all happen on the server. */
-export function DataList<T extends { id: string }>({ url, fixed, columns = [], search, filters = [], empty, card, action }: Props<T>) {
+export function DataList<T extends { id: string }>({ url, fixed, columns = [], search, filters = [], empty, card, rowClass, action }: Props<T>) {
   const [params, setParams] = useSearchParams()
   const page = Number(params.get('page')) || 1
   const ordering = params.get('ordering') ?? ''
@@ -138,7 +140,7 @@ export function DataList<T extends { id: string }>({ url, fixed, columns = [], s
               </thead>
               <tbody className="divide-y divide-line">
                 {data.results.map((row) => (
-                  <tr key={row.id} className="transition hover:bg-canvas/60">
+                  <tr key={row.id} className={`transition hover:bg-canvas/60 ${rowClass?.(row) ?? ''}`}>
                     {columns.map((c) => (
                       <td key={c.head} data-label={c.head} className={`px-5 py-3.5 ${c.right ? 'sm:text-right' : ''}`}>
                         <div className="min-w-0 break-words">{c.cell(row)}</div>

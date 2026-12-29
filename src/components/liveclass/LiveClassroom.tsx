@@ -21,6 +21,7 @@ type Props = {
 const GOODBYE: Record<EndReason, string> = {
   left: 'You left the class.',
   class_ended: 'The teacher ended this class.',
+  time_up: 'The time of this class is over.',
   elsewhere: 'You joined this class from another tab or device.',
   removed: 'You no longer have access to this class.',
   refused: 'You cannot enter this class now.',

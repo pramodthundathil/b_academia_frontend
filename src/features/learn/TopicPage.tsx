@@ -2,18 +2,20 @@ import { useEffect, useRef, useState } from 'react'
 import { Link, useParams } from 'react-router'
 import { Description } from '../../components/Description'
 import { Icon } from '../../components/icons'
+import { classKind, KindLabel, KindTile } from '../../components/Kind'
 import type { Report } from '../../components/Player'
 import { Player } from '../../components/Player'
 import { toast } from '../../components/toast'
 import { Badge, Loaded } from '../../components/ui'
 import { api } from '../../lib/api'
-import { when } from '../../lib/format'
-import { refreshWhere, useApi, useFresh } from '../../lib/query'
+import { liveMark } from '../../lib/format'
+import { refreshWhere, useFresh } from '../../lib/query'
 import { useMe } from '../../lib/session'
-import type { LearnMaterial, LearnSubject, LearnTopicDetail, MyLiveClass, Page, ReadingProgress, ReadingUpdate } from '../../lib/types'
+import type { LearnMaterial, LearnSubject, LearnTopicDetail, MyLiveClass, ReadingProgress, ReadingUpdate } from '../../lib/types'
 import { FileList } from '../courses/FileList'
 import { goalOf } from './goal'
 import { useCourse } from './LearnLayout'
+import { classAction, classNote, useOpenClasses } from './openClasses'
 import { Step } from './Step'
 
 export default function TopicPage() {
@@ -124,7 +126,6 @@ function Topic({ courseId, topicId, subject, onPercent }: { courseId: string; to
   return (
     <article className="min-w-0">
       <Loaded query={query}>{(topic) => <Content courseId={courseId} topic={topic} minutes={topics[at].minutes} goal={goalOf(subject, lesson)} next={next && next.lesson.state !== 'locked' ? { title: next.title, to: to(next) } : undefined} onPercent={onPercent} />}</Loaded>
-      <TopicLiveClasses courseId={courseId} topicId={topicId} />
       <nav aria-label="Topics" className="mt-10 grid gap-3 sm:grid-cols-2">
         {previous && <Step to={to(previous)} label="Previous" title={previous.title} />}
         {next?.lesson.state === 'locked' ? (
@@ -144,30 +145,27 @@ function Topic({ courseId, topicId, subject, onPercent }: { courseId: string; to
   )
 }
 
-function TopicLiveClasses({ courseId, topicId }: { courseId: string; topicId: string }) {
-  const { data } = useApi<Page<MyLiveClass>>(`/learn/courses/${courseId}/live-classes/?topic=${topicId}&page_size=20`)
-  const items = data?.results.filter((lc) => lc.status !== 'cancelled') ?? []
-  if (!items.length) return null
+/** Live classes for this topic or its whole lesson, above the study materials. A recorded class is only its recording. */
+function ClassList({ title, courseId, classes }: { title: string; courseId: string; classes: MyLiveClass[] }) {
+  if (!classes.length) return null
   return (
     <section className="mt-10">
-      <h2 className="mb-3 text-xl">Live classes for this topic</h2>
+      <h2 className="mb-3 text-xl">{title}</h2>
       <ul className="divide-y divide-line border-y border-line">
-        {items.map((lc) => (
-          <li key={lc.id} className="flex flex-wrap items-center justify-between gap-3 py-3">
-            <div className="min-w-0">
-              <p className="font-medium break-words">{lc.title}</p>
-              <p className="text-xs text-ink-2">
-                {when(lc.scheduled_at)} ({lc.duration_minutes} min)
-              </p>
+        {classes.map((lc) => (
+          <li key={lc.id} className={`flex flex-wrap items-center justify-between gap-3 px-4 py-3 ${liveMark(lc.status)}`}>
+            <div className="flex min-w-0 flex-1 items-center gap-3">
+              <KindTile kind={classKind(lc)} />
+              <div className="min-w-0">
+                <KindLabel kind={classKind(lc)} />
+                <p className="font-medium break-words">{lc.title}</p>
+                <p className="text-[15px] text-ink-2">{classNote(lc)}</p>
+              </div>
             </div>
-            <div className="flex items-center gap-2">
-              <Badge value={lc.status} />
-              {lc.can_attend && (
-                <Link to={`/learn/${courseId}/live/${lc.id}`} className={lc.can_join ? 'btn-main' : 'btn-plain'}>
-                  {lc.can_join ? 'Join live class' : lc.recording ? 'Watch recording' : 'Open'}
-                </Link>
-              )}
-            </div>
+            {classKind(lc) === 'live' && <Badge value={lc.status} />}
+            <Link to={`/learn/${courseId}/live/${lc.id}`} aria-label={`${classAction(lc)}: ${lc.title}`} className={lc.can_join ? 'btn-main' : 'btn-plain'}>
+              {lc.can_join ? 'Join live class' : lc.recording ? 'Watch recording' : 'Open'}
+            </Link>
           </li>
         ))}
       </ul>
@@ -189,6 +187,11 @@ function Content({ courseId, topic, minutes, goal, next, onPercent }: ContentPro
   const me = useMe()
   const videos = topic.materials.filter((m) => m.kind === 'recording')
   const files = topic.materials.filter((m) => m.kind !== 'recording')
+  const open = useOpenClasses(courseId, `show=open&for_topic=${topic.id}`, 20).data
+  const found = open?.results ?? []
+  // A recording saved in this topic is already one of its videos.
+  const recorded = new Set(found.map((lc) => lc.recording?.id))
+  const classes = found.filter((lc) => !topic.materials.some((m) => m.id === lc.recording?.id))
   const [videoId, setVideoId] = useState('')
   // Where each video was left, for going from one to another and back.
   const [places, setPlaces] = useState<Record<string, number>>({})
@@ -277,6 +280,11 @@ function Content({ courseId, topic, minutes, goal, next, onPercent }: ContentPro
           onReport={(report, closing) => watched(video, report, closing)}
         />
       )}
+      {only && (
+        <div className="mt-7 -mb-6">
+          <KindLabel kind={recorded.has(only.id) ? 'recording' : 'video'} />
+        </div>
+      )}
       <h1 className={`text-[25px] leading-tight break-words sm:text-[32px] sm:leading-tight ${video ? 'mt-7' : ''}`}>{topic.title}</h1>
       <Description html text={topic.description} title={topic.title} className="mt-2 max-w-[65ch] text-ink-2" />
       {video?.description && <p className="mt-3 max-w-[65ch] whitespace-pre-line text-ink-2">{video.description}</p>}
@@ -286,13 +294,23 @@ function Content({ courseId, topic, minutes, goal, next, onPercent }: ContentPro
           {videos.map((m) => (
             <li key={m.id}>
               <button type="button" aria-pressed={m.id === video.id} className="flex w-full items-center gap-3 py-3.5 text-left hover:text-link aria-pressed:font-semibold" onClick={() => setVideoId(m.id)}>
-                <Icon name="play" className="size-4 text-link" />
-                <span className="min-w-0 flex-1 break-words">{m.title}</span>
+                <KindTile kind={recorded.has(m.id) ? 'recording' : 'video'} />
+                <span className="min-w-0 flex-1 break-words">
+                  <KindLabel kind={recorded.has(m.id) ? 'recording' : 'video'} />
+                  {m.title}
+                </span>
                 <span className="text-[15px] font-normal text-ink-2">{mark(m)}</span>
               </button>
             </li>
           ))}
         </ul>
+      )}
+      <ClassList title="Live classes" courseId={courseId} classes={classes.filter((lc) => classKind(lc) === 'live')} />
+      <ClassList title="Class recordings" courseId={courseId} classes={classes.filter((lc) => classKind(lc) === 'recording')} />
+      {open && open.count > found.length && (
+        <Link to={`/learn/${courseId}/live?tab=history`} className="link mt-3 inline-block">
+          See all past classes
+        </Link>
       )}
       {shown > 0 && (
         <section id="materials" className="mt-10 scroll-mt-6">
@@ -303,7 +321,7 @@ function Content({ courseId, topic, minutes, goal, next, onPercent }: ContentPro
           {general.length > 0 && <FileList roomy materials={general} note={mark} onOpen={opened} onRead={read} />}
         </section>
       )}
-      {!video && !topic.description && shown === 0 && <p className="mt-5 text-ink-2">Nothing has been added to this topic yet.</p>}
+      {!video && !topic.description && shown + classes.length === 0 && <p className="mt-5 text-ink-2">Nothing has been added to this topic yet.</p>}
     </>
   )
 }

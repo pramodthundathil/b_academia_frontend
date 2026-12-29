@@ -25,6 +25,7 @@ export class Signaling {
   private timer: ReturnType<typeof setTimeout> | undefined
   private over = false
   private inside = false
+  private isTimeUp = false
 
   constructor(getAccess: () => Promise<RoomAccess>, handlers: Handlers) {
     this.getAccess = getAccess
@@ -97,6 +98,7 @@ export class Signaling {
       } else if (type === 'error' && !this.inside && data.code === 'room_full') {
         this.end('refused', data.message as string)
       } else {
+        if (type === 'room_closed') this.isTimeUp = data.reason === 'time_up'
         this.on.onMessage({ type, data })
       }
     }
@@ -110,7 +112,7 @@ export class Signaling {
     const wasInside = this.inside
     this.drop()
     if (this.over) return
-    if (code === CLOSED.room) return this.end('class_ended')
+    if (code === CLOSED.room) return this.end(this.isTimeUp ? 'time_up' : 'class_ended')
     if (code === CLOSED.replaced) return this.end('elsewhere')
     if (code === CLOSED.removed) return this.end('removed')
     if (code === CLOSED.unauthorized || code === CLOSED.restart) this.place = null

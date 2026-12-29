@@ -4,7 +4,7 @@ import { DataList } from '../../components/DataList'
 import { Icon } from '../../components/icons'
 import { Bar } from '../../components/Progress'
 import { Badge, Failed, Loading, PageHead, Panel } from '../../components/ui'
-import { date, money, when } from '../../lib/format'
+import { liveMark, date, money, when } from '../../lib/format'
 import { useApi } from '../../lib/query'
 import { useMe } from '../../lib/session'
 import type { MyCourse, MyLiveClass, Page } from '../../lib/types'
@@ -29,14 +29,14 @@ export default function MyCoursesPage() {
 }
 
 function UpcomingLiveClasses() {
-  const { data } = useApi<Page<MyLiveClass>>('/learn/live-classes/?page_size=6')
+  const { data } = useApi<Page<MyLiveClass>>('/learn/live-classes/?ordering=-scheduled&page_size=6')
   const items = data?.results.filter((lc) => lc.status === 'live' || lc.status === 'scheduled') ?? []
   if (!items.length) return null
   return (
     <Panel title="Upcoming & live classes" icon="video" className="mb-6">
       <ul className="divide-y divide-line">
         {items.map((lc) => (
-          <li key={lc.id} className="flex flex-wrap items-center justify-between gap-3 px-5 py-3">
+          <li key={lc.id} className={`flex flex-wrap items-center justify-between gap-3 px-5 py-3 ${liveMark(lc.status)}`}>
             <div className="min-w-0">
               <p className="font-medium break-words">
                 {lc.title}
@@ -49,7 +49,10 @@ function UpcomingLiveClasses() {
             </div>
             <div className="flex items-center gap-2">
               {lc.is_locked ? (
-                <Badge value="ended">Closed</Badge>
+                <>
+                  <Badge value={lc.status} />
+                  <Badge value="ended">Closed</Badge>
+                </>
               ) : (
                 <>
                   <Badge value={lc.status} />

@@ -2,7 +2,7 @@ import { type ReactNode, useEffect, useRef, useState } from 'react'
 import type { Room, RoomState } from '../../lib/rtc/room'
 import { Icon } from '../icons'
 import { ChatPanel } from './ChatPanel'
-import { ClassTimer } from './ClassTimer'
+import { ClassTimer, EndingSoon } from './ClassTimer'
 import { ConnectionStatus } from './ConnectionStatus'
 import { ParticipantList } from './ParticipantList'
 import { RecordingIndicator } from './RecordingIndicator'
@@ -58,6 +58,7 @@ export function ClassroomFrame({ room, state, path, isHost, children }: Classroo
         </span>
       </header>
 
+      {state.isEnding && status !== 'ended' && <EndingSoon room={room} state={state} path={path} isHost={isHost} />}
       {notice && (
         <div role="alert" className="flex shrink-0 items-center justify-between gap-3 bg-warn-bg px-4 py-2 text-sm text-warn">
           {notice}

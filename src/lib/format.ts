@@ -1,3 +1,5 @@
+import type { LiveClassStatus } from './types'
+
 let timeZone = 'Asia/Kolkata'
 let currency = 'INR'
 
@@ -83,3 +85,6 @@ export function due(value: string): { text: string; late: boolean } {
   const time = at.toLocaleTimeString('en-IN', { hour: 'numeric', minute: '2-digit' })
   return { text: `Due ${days === 0 ? 'today' : days === 1 ? 'tomorrow' : days < 14 ? `in ${days} days` : day}, ${time}`, late: false }
 }
+
+/** Marks the row or card of a class that is running now (green) or still to come (violet). */
+export const liveMark = (status: LiveClassStatus) => (status === 'live' ? 'live-now' : status === 'scheduled' ? 'live-soon' : '')

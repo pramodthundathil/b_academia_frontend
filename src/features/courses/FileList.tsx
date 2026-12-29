@@ -1,6 +1,7 @@
 import type { ReactNode } from 'react'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { Icon } from '../../components/icons'
+import { KindLabel, KindTile, materialKind } from '../../components/Kind'
 import { Player } from '../../components/Player'
 import { fileSize } from '../../lib/format'
 import { useFileText } from '../../lib/query'
@@ -19,8 +20,6 @@ type Props<T> = {
   onRead?: (m: T, update: ReadingUpdate) => Promise<ReadingProgress>
 }
 
-const ICONS = { recording: 'video', reference: 'file', link: 'link' } as const
-
 /** Recordings, files and links, opened inside the page where possible. */
 export function FileList<T extends Material>({ materials, roomy, note, tools, onOpen, onRead }: Props<T>) {
   const [openId, setOpenId] = useState('')
@@ -33,10 +32,9 @@ export function FileList<T extends Material>({ materials, roomy, note, tools, on
           <li key={m.id} className="py-3">
             <div className={`flex justify-between gap-x-4 gap-y-1 ${roomy ? 'items-center' : 'flex-wrap items-start'}`}>
               <div className="flex min-w-0 gap-3">
-                <span className="flex size-9 shrink-0 items-center justify-center rounded-lg bg-lilac text-link">
-                  <Icon name={ICONS[m.kind]} />
-                </span>
+                <KindTile kind={materialKind(m)} />
                 <div className="min-w-0 break-words">
+                  <KindLabel kind={materialKind(m)} />
                   <p className="font-medium">
                     {m.title} {m.size > 0 && <span className="font-normal text-ink-2">{fileSize(m.size)}</span>} {!roomy && note?.(m)}
                   </p>

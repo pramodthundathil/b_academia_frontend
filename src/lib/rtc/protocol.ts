@@ -25,13 +25,17 @@ export type RoomAccess = {
   started_at: string
   duration_minutes: number
   server_time: string
+  ends_at: string
+  /** What the teacher may still add. */
+  extend_minutes: number
+  extensions_left: number
 }
 
-export type RoomSnapshot = { room: string; you: Person; participants: Person[]; chat: ChatMessage[]; recording?: boolean; resume: string; resume_seconds: number }
+export type RoomSnapshot = { room: string; you: Person; participants: Person[]; chat: ChatMessage[]; recording?: boolean; seconds_left?: number; resume: string; resume_seconds: number }
 
 export type Message = { type: string; data: Record<string, unknown> }
 
 /** Why a visit ended for good. */
-export type EndReason = 'left' | 'class_ended' | 'elsewhere' | 'removed' | 'refused'
+export type EndReason = 'left' | 'class_ended' | 'time_up' | 'elsewhere' | 'removed' | 'refused'
 
 export const CLOSED = { unauthorized: 4001, replaced: 4002, removed: 4003, room: 4004, tooFast: 4005, restart: 1012 } as const

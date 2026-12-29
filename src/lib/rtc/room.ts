@@ -21,14 +21,19 @@ export type RoomState = {
   /** Everything said and shown now is kept. */
   recording: boolean
   /** By this device's clock, corrected by the server's. */
-  timer: { startedAt: number; minutes: number } | null
+  timer: { startedAt: number; endsAt: number } | null
+  /** The server has warned that the class is almost over. */
+  isEnding: boolean
+  /** What the teacher may still add. */
+  extension: { minutes: number; left: number }
 }
 
 const CHAT_KEPT = 1000
+const WARNING_SECONDS = 300
 
 type MakeTransport = (access: RoomAccess, events: TransportEvents) => Transport
 
-const START: RoomState = { status: 'connecting', me: null, people: [], mine: {}, busy: null, notice: '', chat: [], recording: false, timer: null }
+const START: RoomState = { status: 'connecting', me: null, people: [], mine: {}, busy: null, notice: '', chat: [], recording: false, timer: null, isEnding: false, extension: { minutes: 0, left: 0 } }
 
 /** A visit to a live class. Screens read `state` and call these methods; they never see WebRTC. */
 export class Room {
@@ -44,7 +49,8 @@ export class Room {
     const getTimedAccess = async () => {
       const access = await getAccess()
       const ahead = Date.now() - Date.parse(access.server_time) // of the server's clock
-      this.timer = { startedAt: Date.parse(access.started_at) + ahead, minutes: access.duration_minutes }
+      this.timer = { startedAt: Date.parse(access.started_at) + ahead, endsAt: Date.parse(access.ends_at) + ahead }
+      this.set({ extension: { minutes: access.extend_minutes, left: access.extensions_left } })
       return access
     }
     this.signaling = new Signaling(getTimedAccess, {
@@ -177,7 +183,7 @@ export class Room {
     this.signaling.send('media_state', { audio: !!audio, video: !!video, screen: !!screen })
   }
 
-  private entered({ you, participants, chat = [], recording = false }: RoomSnapshot, access: RoomAccess, isNew: boolean) {
+  private entered({ you, participants, chat = [], recording = false, seconds_left }: RoomSnapshot, access: RoomAccess, isNew: boolean) {
     const before = new Map(this.state.people.map((p) => [p.id, p]))
     this.set({
       status: 'joined',
@@ -186,6 +192,7 @@ export class Room {
       recording,
       people: participants.map((p) => ({ tracks: {}, link: 'connecting', ...(isNew ? {} : before.get(p.id)), ...p })),
     })
+    if (seconds_left !== undefined) this.setEnd(seconds_left, seconds_left <= WARNING_SECONDS)
     this.addChat(chat)
     if (isNew || !this.transport) {
       this.transport?.close()
@@ -203,6 +210,12 @@ export class Room {
     this.transport.sync(you, participants)
     this.setMe(you)
     this.tellMedia() // anything changed while we were away
+  }
+
+  /** The server says how much time is left, so a wrong clock on this device does not matter. */
+  private setEnd(secondsLeft: number, isEnding: boolean) {
+    if (this.timer) this.timer = { ...this.timer, endsAt: Date.now() + secondsLeft * 1000 }
+    this.set({ timer: this.timer, isEnding })
   }
 
   private change(id: string, change: Partial<Peer>) {
@@ -225,6 +238,14 @@ export class Room {
       this.addChat([data as unknown as ChatMessage])
     } else if (type === 'recording_state') {
       this.set({ recording: data.recording === true })
+    } else if (type === 'time_warning') {
+      this.setEnd(data.seconds_left as number, true)
+    } else if (type === 'time_extended') {
+      const seconds = data.seconds_left as number
+      this.setEnd(seconds, seconds <= WARNING_SECONDS)
+      const left = data.extensions_left as number | undefined
+      if (left !== undefined) this.set({ extension: { ...this.state.extension, left } })
+      this.set({ notice: `The class was extended by ${data.minutes} minutes.` })
     } else if (type === 'raise_hand' || type === 'lower_hand') {
       const hand_raised = type === 'raise_hand'
       if (data.participant === this.state.me?.id) this.set({ me: { ...this.state.me!, hand_raised } })

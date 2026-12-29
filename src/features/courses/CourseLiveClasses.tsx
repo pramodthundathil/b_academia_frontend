@@ -2,8 +2,9 @@ import { useState } from 'react'
 import { Link } from 'react-router'
 import { DataList } from '../../components/DataList'
 import { Icon } from '../../components/icons'
+import { classKind, KindLabel } from '../../components/Kind'
 import { Badge } from '../../components/ui'
-import { when } from '../../lib/format'
+import { liveMark, when } from '../../lib/format'
 import { useCan } from '../../lib/session'
 import type { LiveClass } from '../../lib/types'
 import { LiveClassForm } from './LiveClassForm'
@@ -26,14 +27,18 @@ export function CourseLiveClasses({ courseId }: { courseId: string }) {
             </button>
           )
         }
+        rowClass={(lc) => liveMark(lc.status)}
         columns={[
           {
             head: 'Session',
             sort: 'title',
             cell: (lc) => (
-              <Link to={`/courses/${courseId}/live/${lc.id}`} className="link">
-                {lc.title}
-              </Link>
+              <>
+                <KindLabel kind={classKind(lc)} />
+                <Link to={`/courses/${courseId}/live/${lc.id}`} className="link">
+                  {lc.title}
+                </Link>
+              </>
             ),
           },
           {

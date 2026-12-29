@@ -120,13 +120,13 @@ function Due({ id }: { id: string }) {
 }
 
 function LiveClasses({ id }: { id: string }) {
-  const { data } = useApi<Page<MyLiveClass>>(`/learn/courses/${id}/live-classes/?page_size=4`)
-  const coming = data?.results.filter((lc) => lc.status === 'live' || lc.status === 'scheduled') ?? []
+  const { data } = useApi<Page<MyLiveClass>>(`/learn/courses/${id}/live-classes/?show=upcoming&page_size=3`)
+  const coming = data?.results ?? []
   if (!coming.length) return null
   return (
     <Dated title="Live classes" all={`/learn/${id}/live`} more>
-      {coming.slice(0, 3).map((lc) => (
-        <DatedRow key={lc.id} to={`/learn/${id}/live/${lc.id}`} at={lc.scheduled_at} title={lc.title} note={lc.status === 'live' ? 'Live now' : when(lc.scheduled_at)} />
+      {coming.map((lc) => (
+        <DatedRow key={lc.id} to={`/learn/${id}/live/${lc.id}`} at={lc.scheduled_at} title={lc.title} note={lc.status === 'live' ? 'Live now' : `Upcoming · ${when(lc.scheduled_at)}`} live={lc.status === 'live'} />
       ))}
     </Dated>
   )
@@ -148,12 +148,12 @@ function Dated({ title, all, more, children }: { title: string; all: string; mor
   )
 }
 
-function DatedRow({ to, at, title, note, late }: { to: string; at: string | null; title: string; note: string; late?: boolean }) {
+function DatedRow({ to, at, title, note, late, live }: { to: string; at: string | null; title: string; note: string; late?: boolean; live?: boolean }) {
   const day = at ? new Date(at) : null
   return (
     <li className="border-t border-line">
       <Link to={to} className="group flex items-center gap-4 py-4">
-        <span aria-hidden className={`flex h-14 w-13 shrink-0 flex-col items-center justify-center rounded-[10px] ${late ? 'bg-bad-bg text-bad' : 'bg-lilac text-link-deep'}`}>
+        <span aria-hidden className={`flex h-14 w-13 shrink-0 flex-col items-center justify-center rounded-[10px] ${late ? 'bg-bad-bg text-bad' : live ? 'bg-ok text-white' : 'bg-lilac text-link-deep'}`}>
           {day ? (
             <>
               <span className="font-display text-xl leading-none font-semibold">{day.getDate()}</span>
@@ -165,7 +165,7 @@ function DatedRow({ to, at, title, note, late }: { to: string; at: string | null
         </span>
         <span className="min-w-0">
           <span className="block leading-snug font-medium break-words group-hover:text-link">{title}</span>
-          <span className={`block text-[15px] ${late ? 'text-bad' : 'text-ink-2'}`}>{note}</span>
+          <span className={`block text-[15px] ${late ? 'text-bad' : live ? 'font-medium text-ok' : 'text-ink-2'}`}>{note}</span>
         </span>
       </Link>
     </li>
