@@ -9,7 +9,8 @@ import { api } from '../../lib/api'
 import { marks, when } from '../../lib/format'
 import { useApi } from '../../lib/query'
 import { useCan } from '../../lib/session'
-import type { AttemptRow, Exam, ExamDetail, Subject } from '../../lib/types'
+import type { AttemptRow, Exam, ExamActivityRow, ExamDetail, Subject } from '../../lib/types'
+import { activitySummary } from '../learn/work'
 import { Questions } from './Questions'
 
 /** Make or edit an exam: its lessons, its questions, and the students taking it. */
@@ -52,6 +53,7 @@ function Existing({ courseId, exam: e, subjects }: { courseId: string; exam: Exa
   const tabs = [
     ['questions', `Questions (${e.questions_count})`],
     ['students', waiting ? `Students (${waiting} waiting)` : 'Students'],
+    ['activities', 'Activities'],
     ['details', 'Details'],
   ]
   return (
@@ -89,6 +91,7 @@ function Existing({ courseId, exam: e, subjects }: { courseId: string; exam: Exa
       </nav>
       {tab === 'questions' && <Questions exam={e} />}
       {tab === 'students' && <Students courseId={courseId} exam={e} />}
+      {tab === 'activities' && <ExamActivities exam={e} />}
       {tab === 'details' && <Details courseId={courseId} subjects={subjects} exam={e} start={e.lessons.map((l) => l.id)} />}
       {deleting && (
         <FormModal
@@ -123,7 +126,12 @@ function Details({ courseId, subjects, exam, start }: { courseId: string; subjec
     { name: 'duration_minutes', label: 'Time allowed, in minutes', type: 'number', min: 1, required: true },
     { name: 'pass_percentage', label: 'Pass mark (%)', type: 'number', min: 0, required: true },
     { name: 'max_attempts', label: 'Times a student can take it', type: 'number', min: 1, required: true },
-    { name: 'needs_approval', label: 'Students ask for a time first', type: 'checkbox', help: 'You agree to a time, and they start within 2 hours of it. Otherwise they start whenever they like.' },
+    {
+      name: 'needs_approval',
+      label: 'Students schedule a time first',
+      type: 'checkbox',
+      help: 'Applications are auto-approved, and students must start within 30 minutes of their scheduled time. Missed exams require approval to reschedule. Otherwise they start whenever they like.',
+    },
   ]
   return (
     <div className="card">
@@ -146,11 +154,20 @@ function Details({ courseId, subjects, exam, start }: { courseId: string; subjec
   )
 }
 
-const STATUS = { requested: 'Asking for a time', approved: 'Time agreed', declined: 'Declined', started: 'Taking it now', submitted: 'To mark', marked: 'Marked' }
+const STATUS = {
+  requested: 'Reschedule requested',
+  approved: 'Scheduled',
+  declined: 'Declined',
+  missed: 'Missed',
+  started: 'Taking it now',
+  submitted: 'To mark',
+  marked: 'Marked',
+}
 
 function Students({ courseId, exam }: { courseId: string; exam: Exam }) {
   const can = useCan()
   const [deciding, setDeciding] = useState<{ row: AttemptRow; approve: boolean } | null>(null)
+  const [rescheduling, setRescheduling] = useState<AttemptRow | null>(null)
   return (
     <>
       <DataList<AttemptRow>
@@ -161,21 +178,34 @@ function Students({ courseId, exam }: { courseId: string; exam: Exam }) {
         columns={[
           {
             head: 'Student',
-            cell: (a) =>
-              (a.status === 'submitted' || a.status === 'marked') && can('exam.results_view') ? (
-                <Link to={`/courses/${courseId}/attempts/${a.id}`} className="link">
-                  {a.student}
-                </Link>
-              ) : (
-                <span className="font-medium">{a.student}</span>
-              ),
+            cell: (a) => (
+              <>
+                {(a.status === 'submitted' || a.status === 'marked') && can('exam.results_view') ? (
+                  <Link to={`/courses/${courseId}/attempts/${a.id}`} className="link">
+                    {a.student}
+                  </Link>
+                ) : (
+                  <span className="font-medium">{a.student}</span>
+                )}
+                {(a.is_reattend || a.reschedule_count > 0) && (
+                  <p className="text-xs text-ink-2">
+                    {[
+                      a.is_reattend ? 'Reattend' : '',
+                      a.reschedule_count > 0 ? `Rescheduled (${a.reschedule_count})` : '',
+                    ]
+                      .filter(Boolean)
+                      .join(' · ')}
+                  </p>
+                )}
+              </>
+            ),
           },
           { head: 'Status', cell: (a) => <Badge value={a.status}>{STATUS[a.status]}</Badge> },
           {
             head: 'When',
             cell: (a) => (
               <>
-                {a.status === 'requested' || a.status === 'declined' ? when(a.wanted_at) : a.status === 'approved' ? when(a.opens_at) : when(a.submitted_at ?? a.started_at)}
+                {a.status === 'requested' || a.status === 'declined' ? when(a.wanted_at) : a.status === 'approved' || a.status === 'missed' ? when(a.opens_at) : when(a.submitted_at ?? a.started_at)}
                 {a.note && a.status === 'requested' && <p className="text-ink-2">{a.note}</p>}
               </>
             ),
@@ -188,14 +218,28 @@ function Students({ courseId, exam }: { courseId: string; exam: Exam }) {
                 <>
                   {marks(a.score)} of {marks(a.max_score)} <span className={a.passed ? 'text-ok' : 'text-bad'}>({a.percent}%)</span>
                 </>
-              ) : (a.status === 'requested' || a.status === 'approved') && can('exam_request.decide') ? (
+              ) : a.status === 'requested' && can('exam_request.decide') ? (
                 <span className="inline-flex gap-4">
                   <button type="button" className="link" onClick={() => setDeciding({ row: a, approve: true })}>
-                    {a.status === 'requested' ? 'Agree' : 'Change time'}
+                    Agree
+                  </button>
+                  <button type="button" className="link" onClick={() => setRescheduling(a)}>
+                    Reschedule
                   </button>
                   <button type="button" className="font-medium text-bad hover:underline" onClick={() => setDeciding({ row: a, approve: false })}>
                     Decline
                   </button>
+                </span>
+              ) : (a.status === 'approved' || a.status === 'declined' || a.status === 'missed') && can('exam_request.decide') ? (
+                <span className="inline-flex gap-4">
+                  <button type="button" className="link" onClick={() => setRescheduling(a)}>
+                    Reschedule
+                  </button>
+                  {a.status === 'approved' && (
+                    <button type="button" className="font-medium text-bad hover:underline" onClick={() => setDeciding({ row: a, approve: false })}>
+                      Decline
+                    </button>
+                  )}
                 </span>
               ) : (
                 '–'
@@ -213,7 +257,7 @@ function Students({ courseId, exam }: { courseId: string; exam: Exam }) {
           fields={
             deciding.approve
               ? [
-                  { name: 'opens_at', label: 'They can start from', type: 'datetime', required: true, help: 'They must start within 2 hours of this.' },
+                  { name: 'opens_at', label: 'They can start from', type: 'datetime', required: true, help: 'They must start within 30 minutes of this.' },
                   { name: 'reply', label: 'Message to the student' },
                 ]
               : [{ name: 'reply', label: 'Reason', required: true, help: 'The student sees this, and can ask for another time.' }]
@@ -226,6 +270,47 @@ function Students({ courseId, exam }: { courseId: string; exam: Exam }) {
           }}
         />
       )}
+      {rescheduling && (
+        <FormModal
+          title={`Reschedule exam for ${rescheduling.student}`}
+          submit="Reschedule"
+          values={{ opens_at: rescheduling.opens_at ?? rescheduling.wanted_at, reply: '' }}
+          fields={[
+            { name: 'opens_at', label: 'New start time', type: 'datetime', required: true, help: 'They must start within 30 minutes of this.' },
+            { name: 'reply', label: 'Message to the student' },
+          ]}
+          onClose={() => setRescheduling(null)}
+          onSubmit={async (data: Record<string, unknown>) => {
+            await api.post(`/attempts/${rescheduling.id}/reschedule/`, data)
+            setRescheduling(null)
+            await saved('Exam rescheduled')
+          }}
+        />
+      )}
     </>
+  )
+}
+
+function ExamActivities({ exam }: { exam: Exam }) {
+  return (
+    <DataList<ExamActivityRow>
+      url={`/exams/${exam.id}/activities/`}
+      columns={[
+        { head: 'Student', cell: (a) => <span className="font-medium">{a.student}</span> },
+        {
+          head: 'Activity',
+          cell: (a) => (
+            <>
+              <span>{a.action_label}</span>
+              {activitySummary(a) && <p className="text-xs text-ink-2">{activitySummary(a)}</p>}
+              {a.note && <p className="text-xs text-ink-2">{a.note}</p>}
+            </>
+          ),
+        },
+        { head: 'By', cell: (a) => a.actor || 'System' },
+        { head: 'When', right: true, cell: (a) => when(a.created_at) },
+      ]}
+      empty="No exam activity recorded yet."
+    />
   )
 }

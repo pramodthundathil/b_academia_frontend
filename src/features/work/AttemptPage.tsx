@@ -9,6 +9,7 @@ import { marks, when } from '../../lib/format'
 import { useApi } from '../../lib/query'
 import { useCan } from '../../lib/session'
 import type { AttemptDetail } from '../../lib/types'
+import { ExamActivityList } from '../learn/work'
 
 /** One student's exam: choices are marked already, written answers are marked here. */
 export default function AttemptPage() {
@@ -30,6 +31,12 @@ export default function AttemptPage() {
               )}
             </PageHead>
             <Sheet key={a.id} attempt={a} />
+            {a.activities && a.activities.length > 0 && (
+              <section className="card mt-6 space-y-3">
+                <h2 className="text-lg">Exam activity</h2>
+                <ExamActivityList activities={a.activities} />
+              </section>
+            )}
           </>
         )}
       </Loaded>

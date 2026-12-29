@@ -1,7 +1,14 @@
 import { Outlet, useLocation, useParams, useSearchParams } from 'react-router'
 import { CourseNav } from './CourseNav'
 
-const TAB: Record<string, string> = { assignments: 'assignments', submissions: 'assignments', exams: 'exams', attempts: 'exams', students: 'students' }
+const TAB: Record<string, string> = {
+  assignments: 'assignments',
+  submissions: 'assignments',
+  exams: 'exams',
+  attempts: 'exams',
+  students: 'students',
+  live: 'live',
+}
 
 /** Keeps the course's own menu on every screen inside it. */
 export default function CourseLayout() {

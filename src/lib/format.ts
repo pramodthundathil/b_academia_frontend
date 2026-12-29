@@ -72,3 +72,14 @@ export const marks = (value: string | number | null): string => (value === null 
 /** The words of formatted text, for a short preview. */
 export const words = (html: string): string =>
   html ? (new DOMParser().parseFromString(html.replace(/<\/(p|h\d|li|td)>/g, ' $&'), 'text/html').body.textContent ?? '').trim() : ''
+
+/** When something must be done by: "Overdue since 22 Dec", "Due tomorrow, 11:50 am", "Due in 8 days, 11:50 am". */
+export function due(value: string): { text: string; late: boolean } {
+  const at = new Date(value)
+  const day = at.toLocaleDateString('en-IN', { day: 'numeric', month: 'short' })
+  if (at.getTime() < Date.now()) return { text: `Overdue since ${day}`, late: true }
+  const midnight = (d: Date) => new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime()
+  const days = Math.round((midnight(at) - midnight(new Date())) / 86_400_000)
+  const time = at.toLocaleTimeString('en-IN', { hour: 'numeric', minute: '2-digit' })
+  return { text: `Due ${days === 0 ? 'today' : days === 1 ? 'tomorrow' : days < 14 ? `in ${days} days` : day}, ${time}`, late: false }
+}

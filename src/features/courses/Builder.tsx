@@ -5,13 +5,15 @@ import { Form, FormModal } from '../../components/Form'
 import { Icon } from '../../components/icons'
 import { act, saved } from '../../components/toast'
 import { RichText } from '../../components/RichText'
-import { Empty, Loaded } from '../../components/ui'
+import { Badge, Empty, Loaded } from '../../components/ui'
 import { api } from '../../lib/api'
+import { when } from '../../lib/format'
 import { useApi } from '../../lib/query'
 import { useCan } from '../../lib/session'
-import type { Lesson, Subject, Topic, TopicDetail } from '../../lib/types'
+import type { Lesson, LiveClass, Page, Subject, Topic, TopicDetail } from '../../lib/types'
 import { AddMaterials } from './AddMaterials'
 import { FileList } from './FileList'
+import { LiveClassForm } from './LiveClassForm'
 import { MaterialTools } from './MaterialTools'
 import { WorkPanel } from './WorkPanel'
 
@@ -175,6 +177,13 @@ function Editor({ courseId, place, onDeleted }: { courseId: string; place: Place
         )}
       </section>
       {level === 'topic' && <TopicMaterials courseId={courseId} topic={item} />}
+      {(level === 'topic' || level === 'lesson') && (
+        <NodeLiveClasses
+          courseId={courseId}
+          lesson={level === 'lesson' ? (item as Lesson) : lesson!}
+          topic={level === 'topic' ? (item as Topic) : undefined}
+        />
+      )}
       <WorkPanel courseId={courseId} subject={subject} lesson={lesson} />
       {deleting && (
         <FormModal
@@ -240,6 +249,69 @@ function TopicMaterials({ courseId, topic }: { courseId: string; topic: { id: st
         }}
       </Loaded>
       {open && <AddMaterials courseId={courseId} topic={topic} onClose={() => setOpen(false)} />}
+    </section>
+  )
+}
+
+function NodeLiveClasses({ courseId, lesson, topic }: { courseId: string; lesson: Lesson; topic?: Topic }) {
+  const can = useCan()
+  const filter = topic ? `topic=${topic.id}` : `lesson=${lesson.id}`
+  const query = useApi<Page<LiveClass>>(can('live.view') ? `/live-classes/?${filter}&page_size=50` : null)
+  const [scheduling, setScheduling] = useState(false)
+  if (!can('live.view')) return null
+  return (
+    <section className="card">
+      <header className="flex flex-wrap items-center justify-between gap-3">
+        <div>
+          <h2 className="text-lg">Live classes</h2>
+          <p className="text-sm text-ink-2">
+            {topic
+              ? `Live sessions on "${topic.title}". Recordings are saved back to this topic.`
+              : `Live sessions for "${lesson.title}". Only students who have unlocked this lesson can attend.`}
+          </p>
+        </div>
+        {can('live.schedule') && (
+          <button type="button" className="btn-main" onClick={() => setScheduling(true)}>
+            <Icon name="plus" /> Schedule live class
+          </button>
+        )}
+      </header>
+      <Loaded query={query}>
+        {({ results }) =>
+          results.length === 0 ? (
+            <p className="mt-4 text-sm text-ink-2">No live classes scheduled here yet.</p>
+          ) : (
+            <ul className="mt-3 divide-y divide-line">
+              {results.map((lc) => (
+                <li key={lc.id} className="flex flex-wrap items-center justify-between gap-3 py-3">
+                  <div className="min-w-0">
+                    <Link to={`/courses/${courseId}/live/${lc.id}`} className="link break-words">
+                      {lc.title}
+                    </Link>
+                    <p className="text-xs text-ink-2">
+                      {when(lc.scheduled_at)} · {lc.duration_minutes} min
+                      {lc.topic_title && !topic ? ` · ${lc.topic_title}` : ''}
+                    </p>
+                  </div>
+                  <div className="flex items-center gap-2">
+                    {lc.recording && <Badge value="published">Recorded</Badge>}
+                    <Badge value={lc.status} />
+                  </div>
+                </li>
+              ))}
+            </ul>
+          )
+        }
+      </Loaded>
+      {scheduling && (
+        <LiveClassForm
+          courseId={courseId}
+          defaultLessonId={lesson.id}
+          defaultTopicId={topic?.id ?? ''}
+          defaultTitle={topic ? `${topic.title} — Live class` : `${lesson.title} — Live class`}
+          onClose={() => setScheduling(false)}
+        />
+      )}
     </section>
   )
 }

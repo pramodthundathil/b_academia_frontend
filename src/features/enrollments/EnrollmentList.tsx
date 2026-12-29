@@ -31,7 +31,20 @@ export function EnrollmentList({ fixed, hide, empty }: Props) {
               <Who name={e.student} to={`/enrollments/${e.id}`} note={!hide && e.course} />
             ),
         },
-        { head: 'Plan', cell: (e) => e.plan },
+        {
+          head: 'Plan',
+          cell: (e) => (
+            <span>
+              {e.plan}
+              {e.access_scope === 'subjects' && e.subject_accesses.length > 0 && (
+                <span className="block text-xs text-ink-2">
+                  {e.subject_accesses.map((s) => s.subject).join(', ')}
+                </span>
+              )}
+            </span>
+          ),
+        },
+        { head: 'Payment', cell: (e) => <Badge value={e.payment_status} /> },
         { head: 'Status', cell: (e) => <Badge value={e.status} /> },
         { head: 'Started', sort: 'added', cell: (e) => date(e.starts_at) },
         { head: 'Access until', sort: 'expires', cell: (e) => date(e.access_expires_at) },

@@ -12,6 +12,7 @@ import { CourseForm } from './CourseForm'
 import { Builder } from './Builder'
 import { CourseAssignments } from './CourseAssignments'
 import { CourseExams } from './CourseExams'
+import { CourseLiveClasses } from './CourseLiveClasses'
 import { CourseMaterials } from './CourseMaterials'
 import { ScoreCardList } from '../scorecards/ScoreCardList'
 import { Plans } from './Plans'
@@ -65,6 +66,7 @@ export default function CoursePage() {
           )}
           {tab === 'curriculum' && <Builder courseId={c.id} />}
           {tab === 'materials' && <CourseMaterials courseId={c.id} />}
+          {tab === 'live' && <CourseLiveClasses courseId={c.id} />}
           {tab === 'assignments' && <CourseAssignments courseId={c.id} />}
           {tab === 'exams' && <CourseExams courseId={c.id} />}
           {tab === 'plans' && <Plans courseId={c.id} />}
