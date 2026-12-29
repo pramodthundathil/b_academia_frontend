@@ -37,8 +37,8 @@ export default function CourseFilesPage() {
       // Viewing still works; completion will be recorded next time it is opened.
     }
   }
-  const read = async (m: Material, update: ReadingUpdate) => {
-    const progress = await api.post<ReadingProgress>(`/learn/materials/${m.id}/read/`, update)
+  const read = async (m: Material, update: ReadingUpdate, closing = false) => {
+    const progress = await api.post<ReadingProgress>(`/learn/materials/${m.id}/read/`, update, closing)
     if (progress.completed) await refresh()
     return progress
   }

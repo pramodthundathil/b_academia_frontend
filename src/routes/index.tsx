@@ -70,6 +70,7 @@ export const router = createBrowserRouter([
   },
   // Opened inside the mobile app, which signs it in. See features/live/AppLiveClassPage.
   { path: 'app/live/:liveClassId', errorElement: <Crash />, lazy: async () => ({ Component: (await import('../features/live/AppLiveClassPage')).default }) },
+  { path: 'app/books/:materialId', errorElement: <Crash />, lazy: async () => ({ Component: (await import('../features/books/AppBookPage')).default }) },
   {
     element: <Private />,
     errorElement: <Crash />,
@@ -121,6 +122,7 @@ export const router = createBrowserRouter([
       { path: 'my-payments', element: page(screens.myPayments) },
       { path: 'roles', element: page(screens.roles, 'role.view') },
       { path: 'courses', element: page(screens.courses, 'course.view') },
+      { path: 'books', element: page(screens.books, 'material.upload') },
       { path: 'enrollments', element: page(screens.enrollments, 'enrollment.view') },
       { path: 'enrollments/:id', element: page(() => import('../features/enrollments/EnrollmentPage'), 'enrollment.view') },
       { path: 'payments', element: page(screens.payments, 'payment.view') },

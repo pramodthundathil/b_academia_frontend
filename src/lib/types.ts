@@ -104,7 +104,14 @@ export type Material = {
   mine: boolean
   by: string
   created_at: string
+  status: 'draft' | 'published' | 'archived'
+  /** Of a PDF. 0 is not known. */
+  page_count: number
+  /** The picture on the front of a book, or empty. */
+  cover: string
 }
+/** In a list across courses. */
+export type LibraryMaterial = Material & { course: string; course_id: string }
 export type TopicDetail = Topic & { materials: Material[] }
 
 // --- a course as one student sees it
@@ -155,13 +162,14 @@ export type LearnCourse = CourseTree & {
   access_expires_at: string
   materials: Material[]
 }
-export type ReadingProgress = { reading_seconds: number; bookmarked: boolean; completed: boolean }
+/** `position` is the page of a book, or seconds into a recording. */
+export type ReadingProgress = { reading_seconds: number; bookmarked: boolean; completed: boolean; percent: number; position: number }
 export type Watched = ReadingProgress & {
-  percent: number
-  position: number
   ranges: [number, number][]
 }
-export type ReadingUpdate = { seconds?: number; bookmarked?: boolean; complete?: boolean }
+export type ReadingUpdate = { seconds?: number; bookmarked?: boolean; complete?: boolean; page?: number }
+/** Saves what a student read. `closing` lets it finish even if the page is going away. */
+export type SaveReading = (update: ReadingUpdate, closing?: boolean) => Promise<ReadingProgress>
 export type LearnMaterial = Material & { progress: Watched | null }
 export type LearnTopicDetail = Topic & { materials: LearnMaterial[] }
 export type MyCourse = Enrollment & { description: string; percent: number; last_active: string | null }

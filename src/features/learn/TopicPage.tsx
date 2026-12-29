@@ -229,8 +229,8 @@ function Content({ courseId, topic, minutes, goal, next, onPercent }: ContentPro
       await refresh()
     }
   }
-  const read = async (m: LearnMaterial, update: ReadingUpdate) => {
-    const progress = await api.post<ReadingProgress>(`/learn/materials/${m.id}/read/`, update)
+  const read = async (m: LearnMaterial, update: ReadingUpdate, closing = false) => {
+    const progress = await api.post<ReadingProgress>(`/learn/materials/${m.id}/read/`, update, closing)
     if (progress.completed && !done.has(m.id)) {
       finished(m)
       await refresh()

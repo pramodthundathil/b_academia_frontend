@@ -19,4 +19,7 @@ Where academies sign in. Super Admins use the Django panel at http://localhost:8
 | `src/lib/rtc` | Live classroom connections (`../docs/liveclass/SFU_DESIGN.md`) |
 | `src/lib` | API client, Redux store, sign-in session, formatting |
 
+The book reader needs `/pdfjs/` (fonts and picture decoders). `npm run dev` and `npm run build` copy it from
+`pdfjs-dist`; serve `.wasm` files as `application/wasm`.
+
 In production, set `WEB_URL` in Django's environment: invite and password emails link to it.

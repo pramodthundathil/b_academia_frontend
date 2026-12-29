@@ -4,11 +4,13 @@ import { saved } from '../../components/toast'
 import { api } from '../../lib/api'
 import { useCan } from '../../lib/session'
 import type { Material } from '../../lib/types'
+import { STATUSES } from '../books/options'
+import { BookFiles } from '../books/parts'
 
 /** Edit and delete, for whoever uploaded it or may delete any material. */
 export function MaterialTools({ material: m, videos = [] }: { material: Material; videos?: Material[] }) {
   const can = useCan()
-  const [open, setOpen] = useState<'edit' | 'delete' | null>(null)
+  const [open, setOpen] = useState<'edit' | 'files' | 'delete' | null>(null)
   if (!can('material.upload') || !(m.mine || can('material.delete'))) return null
   const url = `/materials/${m.id}/`
   const close = () => setOpen(null)
@@ -17,6 +19,11 @@ export function MaterialTools({ material: m, videos = [] }: { material: Material
       <button type="button" className="link" aria-label={`Edit ${m.title}`} onClick={() => setOpen('edit')}>
         Edit
       </button>
+      {m.view === 'pdf' && (
+        <button type="button" className="link whitespace-nowrap" aria-label={`File and cover of ${m.title}`} onClick={() => setOpen('files')}>
+          File and cover
+        </button>
+      )}
       <button type="button" className="font-medium text-bad hover:underline" aria-label={`Delete ${m.title}`} onClick={() => setOpen('delete')}>
         Delete
       </button>
@@ -25,10 +32,11 @@ export function MaterialTools({ material: m, videos = [] }: { material: Material
           title="Edit details"
           submit="Save"
           onClose={close}
-          values={{ title: m.title, description: m.description, is_required: m.is_required, related_video: m.related_video ?? '' }}
+          values={{ title: m.title, description: m.description, is_required: m.is_required, status: m.status, related_video: m.related_video ?? '' }}
           fields={[
             { name: 'title', label: 'Name', required: true },
             { name: 'description', label: 'Description', type: 'textarea' },
+            ...(m.kind !== 'recording' ? [{ name: 'status', label: 'Status', type: 'select' as const, required: true, options: STATUSES, help: 'Students see only what is published.' }] : []),
             ...(m.kind !== 'recording' && videos.length
               ? [{ name: 'related_video', label: 'Goes with this video', type: 'select' as const, options: videos.map((v) => ({ value: v.id, label: v.title })) }]
               : []),
@@ -43,6 +51,7 @@ export function MaterialTools({ material: m, videos = [] }: { material: Material
           }}
         />
       )}
+      {open === 'files' && <BookFiles book={m} onClose={close} />}
       {open === 'delete' && (
         <FormModal
           title={`Delete ${m.title}?`}

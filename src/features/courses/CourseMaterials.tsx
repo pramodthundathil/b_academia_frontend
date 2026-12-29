@@ -2,9 +2,12 @@ import { useState } from 'react'
 import { Link } from 'react-router'
 import { DataList } from '../../components/DataList'
 import { Icon } from '../../components/icons'
+import { Badge } from '../../components/ui'
 import { date, fileSize } from '../../lib/format'
 import { useCan } from '../../lib/session'
 import type { Material } from '../../lib/types'
+import { STATUSES } from '../books/options'
+import { MaterialName } from '../books/parts'
 import { AddMaterials } from './AddMaterials'
 import { nodeLink } from './Builder'
 import { MaterialTools } from './MaterialTools'
@@ -28,15 +31,16 @@ export function CourseMaterials({ courseId }: { courseId: string }) {
             </button>
           )
         }
-        filters={[{ name: 'kind', label: 'Type', options: Object.entries(KINDS).map(([value, label]) => ({ value, label })) }]}
+        filters={[
+          { name: 'kind', label: 'Type', options: Object.entries(KINDS).map(([value, label]) => ({ value, label })) },
+          { name: 'status', label: 'Status', options: STATUSES },
+        ]}
         columns={[
           {
             head: 'Name',
             sort: 'title',
             cell: (m) => (
-              <a href={m.link} target="_blank" rel="noreferrer" className="link">
-                {m.title}
-              </a>
+              <MaterialName material={m} />
             ),
           },
           {
@@ -51,7 +55,9 @@ export function CourseMaterials({ courseId }: { courseId: string }) {
               ),
           },
           { head: 'Type', cell: (m) => KINDS[m.kind] },
-          { head: 'Size', cell: (m) => (m.size ? fileSize(m.size) : '–') },
+          { head: 'Status', cell: (m) => <Badge value={m.status} /> },
+          { head: 'Pages', sort: 'pages', cell: (m) => m.page_count || '–' },
+          { head: 'Size', sort: 'size', cell: (m) => (m.size ? fileSize(m.size) : '–') },
           { head: 'Added', sort: 'added', cell: (m) => `${date(m.created_at)}${m.by ? ` by ${m.by}` : ''}` },
           ...(can('material.upload') ? [{ head: 'Actions', right: true, cell: (m: Material) => <MaterialTools material={m} /> }] : []),
         ]}

@@ -26,3 +26,6 @@ dist-ssr
 # Browser tests
 test-results
 playwright-report
+
+# Copied from pdfjs-dist by vite.config.ts
+public/pdfjs

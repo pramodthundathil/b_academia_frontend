@@ -1,4 +1,4 @@
-import { readFileSync } from 'node:fs'
+import { cpSync, readFileSync } from 'node:fs'
 import tailwindcss from '@tailwindcss/vite'
 import react from '@vitejs/plugin-react'
 import { defineConfig } from 'vite'
@@ -17,7 +17,12 @@ const proxy = {
 const { HTTPS_CERT, HTTPS_KEY } = process.env
 const https = HTTPS_CERT && HTTPS_KEY ? { cert: readFileSync(HTTPS_CERT), key: readFileSync(HTTPS_KEY) } : undefined
 
+// Fonts and picture decoders that some PDFs need. The book reader asks for them at /pdfjs/.
+for (const folder of ['cmaps', 'standard_fonts', 'wasm', 'iccs'])
+  cpSync(new URL(`node_modules/pdfjs-dist/${folder}`, import.meta.url), new URL(`public/pdfjs/${folder}`, import.meta.url), { recursive: true })
+
 export default defineConfig({
+  worker: { format: 'es' },
   plugins: [react(), tailwindcss()],
   server: { proxy, https },
   preview: { proxy, https },
