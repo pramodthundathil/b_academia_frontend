@@ -68,6 +68,8 @@ export const router = createBrowserRouter([
       { path: 'invite/:token', lazy: async () => ({ Component: (await import('../features/auth/InvitePage')).default }) },
     ],
   },
+  // Opened inside the mobile app, which signs it in. See features/live/AppLiveClassPage.
+  { path: 'app/live/:liveClassId', errorElement: <Crash />, lazy: async () => ({ Component: (await import('../features/live/AppLiveClassPage')).default }) },
   {
     element: <Private />,
     errorElement: <Crash />,

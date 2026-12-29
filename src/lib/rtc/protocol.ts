@@ -27,7 +27,7 @@ export type RoomAccess = {
   server_time: string
 }
 
-export type RoomSnapshot = { room: string; you: Person; participants: Person[]; chat: ChatMessage[]; resume: string; resume_seconds: number }
+export type RoomSnapshot = { room: string; you: Person; participants: Person[]; chat: ChatMessage[]; recording?: boolean; resume: string; resume_seconds: number }
 
 export type Message = { type: string; data: Record<string, unknown> }
 

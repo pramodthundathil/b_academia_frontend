@@ -1,12 +1,12 @@
 import { ClassroomFrame, type ClassroomProps } from './ClassroomFrame'
 import { TeacherControls } from './TeacherControls'
 
-export type TeacherExtras = { isRecording?: boolean; onEndClass?: () => void }
+export type TeacherExtras = { canRecord?: boolean; onRecording?: () => void; onEndClass?: (isRecording: boolean) => void }
 
-export function TeacherClassroom({ isRecording, onEndClass, ...props }: ClassroomProps & TeacherExtras) {
+export function TeacherClassroom({ canRecord, onRecording, onEndClass, ...props }: ClassroomProps & TeacherExtras) {
   return (
-    <ClassroomFrame {...props} isHost isRecording={isRecording}>
-      <TeacherControls room={props.room} state={props.state} onEnd={onEndClass} />
+    <ClassroomFrame {...props} isHost>
+      <TeacherControls {...props} canRecord={canRecord} onRecording={onRecording} onEnd={onEndClass} />
     </ClassroomFrame>
   )
 }

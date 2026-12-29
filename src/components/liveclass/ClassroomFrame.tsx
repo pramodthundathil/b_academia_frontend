@@ -18,8 +18,8 @@ export type ClassroomProps = {
 type Panel = 'people' | 'chat'
 
 /** What teachers and students share: the bar on top, the pictures, the panel beside them and the controls. */
-export function ClassroomFrame({ room, state, path, isHost, isRecording, children }: ClassroomProps & { isHost: boolean; isRecording?: boolean; children: ReactNode }) {
-  const { status, people, notice, chat, timer } = state
+export function ClassroomFrame({ room, state, path, isHost, children }: ClassroomProps & { isHost: boolean; children: ReactNode }) {
+  const { status, people, notice, chat, timer, recording } = state
   const [panel, setPanel] = useState<Panel | null>(() => (matchMedia('(min-width: 64rem)').matches ? (isHost ? 'people' : 'chat') : null))
   const [isFull, frame, toggleFull] = useFullScreen()
 
@@ -46,7 +46,7 @@ export function ClassroomFrame({ room, state, path, isHost, isRecording, childre
     <section ref={frame} aria-label="Live class" className={`flex flex-col overflow-hidden bg-ink text-white ${isFull ? 'fixed inset-0 z-50 h-dvh' : 'h-[calc(100dvh-10rem)] max-h-[60rem] min-h-[30rem] scroll-mt-34 rounded-card'}`}>
       <header className="flex shrink-0 flex-wrap items-center gap-x-4 gap-y-1 border-b border-white/10 px-3 py-2 text-sm sm:px-4">
         <ConnectionStatus status={status} />
-        {isRecording && <RecordingIndicator />}
+        {recording && <RecordingIndicator />}
         {timer && <ClassTimer timer={timer} />}
         <span className="text-white/75">{people.length + 1} in class</span>
         <span className="ml-auto flex items-center gap-1">

@@ -1,3 +1,4 @@
+import { allowedByApp, isInApp } from '../app'
 import type { ChatMessage, EndReason, Message, Person, RoomAccess, RoomSnapshot } from './protocol'
 import { Sfu } from './sfu'
 import { Signaling } from './signaling'
@@ -17,6 +18,8 @@ export type RoomState = {
   notice: string
   /** Oldest first. */
   chat: ChatMessage[]
+  /** Everything said and shown now is kept. */
+  recording: boolean
   /** By this device's clock, corrected by the server's. */
   timer: { startedAt: number; minutes: number } | null
 }
@@ -25,7 +28,7 @@ const CHAT_KEPT = 1000
 
 type MakeTransport = (access: RoomAccess, events: TransportEvents) => Transport
 
-const START: RoomState = { status: 'connecting', me: null, people: [], mine: {}, busy: null, notice: '', chat: [], timer: null }
+const START: RoomState = { status: 'connecting', me: null, people: [], mine: {}, busy: null, notice: '', chat: [], recording: false, timer: null }
 
 /** A visit to a live class. Screens read `state` and call these methods; they never see WebRTC. */
 export class Room {
@@ -174,12 +177,13 @@ export class Room {
     this.signaling.send('media_state', { audio: !!audio, video: !!video, screen: !!screen })
   }
 
-  private entered({ you, participants, chat = [] }: RoomSnapshot, access: RoomAccess, isNew: boolean) {
+  private entered({ you, participants, chat = [], recording = false }: RoomSnapshot, access: RoomAccess, isNew: boolean) {
     const before = new Map(this.state.people.map((p) => [p.id, p]))
     this.set({
       status: 'joined',
       me: you,
       timer: this.timer,
+      recording,
       people: participants.map((p) => ({ tracks: {}, link: 'connecting', ...(isNew ? {} : before.get(p.id)), ...p })),
     })
     this.addChat(chat)
@@ -219,11 +223,15 @@ export class Room {
       this.set({ people: this.state.people.filter((p) => p.id !== data.id) })
     } else if (type === 'chat') {
       this.addChat([data as unknown as ChatMessage])
+    } else if (type === 'recording_state') {
+      this.set({ recording: data.recording === true })
     } else if (type === 'raise_hand' || type === 'lower_hand') {
       const hand_raised = type === 'raise_hand'
       if (data.participant === this.state.me?.id) this.set({ me: { ...this.state.me!, hand_raised } })
       else this.change(data.participant as string, { hand_raised })
     } else if (type === 'error') {
+      // Our pages and the server come from the same version, unless the server was not restarted.
+      if (data.code === 'unknown_type') return this.set({ notice: 'The live class server is an older version. It must be restarted.' })
       // The person has just left, or a connection attempt is about to be repeated.
       if (!['no_participant', 'offer_pending', 'bad_offer'].includes(data.code as string)) this.set({ notice: data.message as string })
     } else {
@@ -243,6 +251,7 @@ const NAMES: Record<Kind, string> = { audio: 'microphone', video: 'camera', scre
 
 async function capture(kind: Kind): Promise<MediaStreamTrack> {
   if (!navigator.mediaDevices) throw new DOMException('', 'SecurityError')
+  if (kind !== 'screen' && isInApp() && !(await allowedByApp(kind))) throw new DOMException('', 'AppNotAllowedError')
   const stream =
     kind === 'screen'
       ? await navigator.mediaDevices.getDisplayMedia({ video: { frameRate: { max: 15 } }, audio: false })
@@ -262,6 +271,7 @@ function whyNot(kind: Kind, error: unknown): string {
     return name === 'NotAllowedError' ? 'The screen was not shared.' : 'This browser cannot share the screen.'
   }
   const it = NAMES[kind]
+  if (name === 'AppNotAllowedError') return `The app may not use your ${it}. Allow it for this app in your phone’s settings, then try again.`
   if (name === 'NotAllowedError') return `Your browser is blocking the ${it}. Allow it in the browser’s address bar, then try again.`
   if (name === 'NotFoundError') return `No ${it} was found on this device.`
   if (name === 'NotReadableError') return `Another app may be using your ${it}. Close it and try again.`

@@ -5,7 +5,7 @@ export function EndClassModal({ isRecording, onEnd, onClose }: { isRecording: bo
   const [isBusy, setBusy] = useState(false)
   return (
     <Modal title="End this class for everyone?" onClose={onClose}>
-      <p>Everyone is put out of the room, and the class cannot be started again.{isRecording && ' Your recording is stopped and saved first.'}</p>
+      <p>Everyone is put out of the room, and the class cannot be started again.{isRecording && ' The recording stops too, and is saved to the topic.'}</p>
       <div className="mt-6 flex flex-wrap justify-end gap-2">
         <button type="button" className="btn-plain" onClick={onClose}>Keep teaching</button>
         <button

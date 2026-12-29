@@ -17,10 +17,15 @@ export class ApiError extends Error {
 let access: string | null = null
 let onSignedOut = () => {}
 let refreshing: Promise<string | null> | null = null
+let askApp: (() => Promise<string | null>) | null = null
 
 export const getAccess = () => access
 export const setAccess = (token: string | null) => {
   access = token
+}
+/** Inside the mobile app, the app is what is signed in. It keeps the refresh token to itself. */
+export const signInThroughApp = (ask: () => Promise<string | null>) => {
+  askApp = ask
 }
 export const whenSignedOut = (fn: () => void) => {
   onSignedOut = fn
@@ -60,6 +65,7 @@ async function send<T>(path: string, method: string, body?: unknown, keepalive =
 const academyOf = (token: string): string => JSON.parse(atob(token.split('.')[1].replace(/-/g, '+').replace(/_/g, '/'))).academy_id
 
 async function swapToken(): Promise<string | null> {
+  if (askApp) return (access = await askApp())
   const before = access
   try {
     const { access: token } = await send<{ access: string | null }>('/auth/refresh/', 'POST')

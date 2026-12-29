@@ -14,6 +14,8 @@ type Props = {
   teacher?: TeacherExtras
   /** The class ended, or this person cannot enter: the page should load its state again. */
   onClosed: () => void
+  /** For the mobile app, which has a door and a goodbye of its own. */
+  inApp?: { onEnd: (reason: EndReason, message: string) => void }
 }
 
 const GOODBYE: Record<EndReason, string> = {
@@ -35,8 +37,8 @@ async function getAccess(path: string): Promise<RoomAccess> {
 }
 
 /** Academia's own live room: a door, the class itself, and a goodbye. */
-export function LiveClassroom({ path, teacher, onClosed }: Props) {
-  const [entered, setEntered] = useState(false)
+export function LiveClassroom({ path, teacher, onClosed, inApp }: Props) {
+  const [entered, setEntered] = useState(!!inApp)
   const [goodbye, setGoodbye] = useState('')
 
   if (entered) {
@@ -45,6 +47,7 @@ export function LiveClassroom({ path, teacher, onClosed }: Props) {
         path={path}
         teacher={teacher}
         onEnd={(reason, message) => {
+          if (inApp) return inApp.onEnd(reason, message ?? GOODBYE[reason])
           setEntered(false)
           setGoodbye(message ?? GOODBYE[reason])
           if (reason !== 'left' && reason !== 'elsewhere') onClosed()
@@ -89,7 +92,32 @@ function Inside({ path, teacher, onEnd }: { path: string; teacher?: TeacherExtra
       visit.leave()
     }
   }, [path])
+  useAwake()
   return room && <Classroom room={room} path={path} teacher={teacher} />
+}
+
+/** Phones must not go to sleep during a class. */
+function useAwake() {
+  useEffect(() => {
+    let lock: WakeLockSentinel | undefined
+    let isOver = false
+    const hold = async () => {
+      if (document.visibilityState !== 'visible') return
+      try {
+        lock = await navigator.wakeLock?.request('screen')
+        if (isOver) void lock?.release()
+      } catch {
+        // not allowed now, such as on a low battery
+      }
+    }
+    void hold()
+    document.addEventListener('visibilitychange', hold) // the browser drops it whenever the page is hidden
+    return () => {
+      isOver = true
+      document.removeEventListener('visibilitychange', hold)
+      void lock?.release()
+    }
+  }, [])
 }
 
 function Classroom({ room, path, teacher }: { room: Room; path: string; teacher?: TeacherExtras }) {

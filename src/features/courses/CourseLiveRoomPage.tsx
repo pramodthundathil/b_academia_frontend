@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { useParams } from 'react-router'
 import { FormModal } from '../../components/Form'
 import { Icon } from '../../components/icons'
@@ -9,12 +9,13 @@ import { RichText } from '../../components/RichText'
 import { act, saved, toast } from '../../components/toast'
 import { Badge, Crumb, Details, Loaded, PageHead } from '../../components/ui'
 import { api, messageOf } from '../../lib/api'
-import { clock, when } from '../../lib/format'
+import { when } from '../../lib/format'
 import { refreshWhere, useApi } from '../../lib/query'
 import { useCan } from '../../lib/session'
 import type { LiveClass } from '../../lib/types'
 import { uploadLiveRecording, videoLength } from '../../lib/upload'
 import { ClassAttendance } from './ClassAttendance'
+import { ClassRecordings } from './ClassRecordings'
 import { LiveClassForm } from './LiveClassForm'
 
 export default function CourseLiveRoomPage() {
@@ -24,37 +25,16 @@ export default function CourseLiveRoomPage() {
 
   const [editing, setEditing] = useState(false)
   const [cancelling, setCancelling] = useState(false)
-  const [ending, setEnding] = useState(false)
-  const [recording, setRecording] = useState(false)
-  const [recordSeconds, setRecordSeconds] = useState(0)
+  const [ending, setEnding] = useState<{ isRecording: boolean } | null>(null)
   const [uploadProgress, setUploadProgress] = useState<number | null>(null)
 
-  const recorderRef = useRef<MediaRecorder | null>(null)
-  const streamsRef = useRef<MediaStream[]>([])
-  const chunksRef = useRef<Blob[]>([])
-  const startedRecAt = useRef<number>(0)
   const abortRef = useRef<AbortController | null>(null)
   const fileInputRef = useRef<HTMLInputElement>(null)
 
-  useEffect(() => {
-    if (!recording) return
-    const timer = setInterval(() => {
-      setRecordSeconds(Math.floor((Date.now() - startedRecAt.current) / 1000))
-    }, 1000)
-    return () => clearInterval(timer)
-  }, [recording])
+  useEffect(() => () => abortRef.current?.abort(), [])
 
-  useEffect(() => {
-    return () => {
-      recorderRef.current?.stop()
-      for (const s of streamsRef.current) s.getTracks().forEach((t) => t.stop())
-      abortRef.current?.abort()
-    }
-  }, [])
-
-  const reloadAll = async () => {
-    await refreshWhere((p) => p.startsWith('/live-classes/'))
-  }
+  const reloadAll = () => refreshWhere((p) => p.startsWith('/live-classes/'))
+  const reloadClass = useCallback(() => void refreshWhere((p) => p === `/live-classes/${liveClassId}/`), [liveClassId])
 
   const uploadBlobOrFile = async (file: File, lc: LiveClass, durationSeconds: number) => {
     const controller = new AbortController()
@@ -78,85 +58,7 @@ export default function CourseLiveRoomPage() {
     }
   }
 
-  const startBrowserRecording = async () => {
-    if (!navigator.mediaDevices?.getDisplayMedia) {
-      toast('Browser screen recording is unavailable here. Use Upload recording after the session.')
-      return
-    }
-    try {
-      const displayStream = await navigator.mediaDevices.getDisplayMedia({ video: true, audio: true })
-      const tracks = [...displayStream.getVideoTracks()]
-      const streams: MediaStream[] = [displayStream]
-
-      // Mix tab/system audio + trainer microphone when available.
-      let mixedStream: MediaStream | null = null
-      try {
-        const micStream = await navigator.mediaDevices.getUserMedia({ audio: true })
-        streams.push(micStream)
-        const ctx = new AudioContext()
-        const dest = ctx.createMediaStreamDestination()
-        for (const s of [displayStream, micStream]) {
-          if (s.getAudioTracks().length > 0) ctx.createMediaStreamSource(s).connect(dest)
-        }
-        mixedStream = new MediaStream([...tracks, ...dest.stream.getAudioTracks()])
-      } catch {
-        mixedStream = displayStream
-      }
-
-      const mimeType = MediaRecorder.isTypeSupported('video/webm;codecs=vp9,opus')
-        ? 'video/webm;codecs=vp9,opus'
-        : 'video/webm'
-      const rec = new MediaRecorder(mixedStream, { mimeType })
-      chunksRef.current = []
-      rec.ondataavailable = (e) => {
-        if (e.data.size > 0) chunksRef.current.push(e.data)
-      }
-      displayStream.getVideoTracks()[0]?.addEventListener('ended', () => {
-        if (recorderRef.current?.state === 'recording') recorderRef.current.stop()
-      })
-      rec.start(1000)
-      recorderRef.current = rec
-      streamsRef.current = streams
-      startedRecAt.current = Date.now()
-      setRecordSeconds(0)
-      setRecording(true)
-      toast('Recording started')
-    } catch {
-      toast('Screen recording permission was dismissed.')
-    }
-  }
-
-  const stopAndSaveRecording = (lc: LiveClass): Promise<void> => {
-    return new Promise((resolve) => {
-      const rec = recorderRef.current
-      if (!rec || rec.state === 'inactive') {
-        setRecording(false)
-        resolve()
-        return
-      }
-      const duration = Math.max(1, Math.round((Date.now() - startedRecAt.current) / 1000))
-      rec.onstop = async () => {
-        for (const s of streamsRef.current) s.getTracks().forEach((t) => t.stop())
-        streamsRef.current = []
-        recorderRef.current = null
-        setRecording(false)
-        const blob = new Blob(chunksRef.current, { type: 'video/webm' })
-        chunksRef.current = []
-        if (blob.size > 0) {
-          const safe = lc.title.toLowerCase().replace(/[^a-z0-9]+/g, '-').slice(0, 40) || 'live-class'
-          const file = new File([blob], `${safe}.webm`, { type: 'video/webm' })
-          await uploadBlobOrFile(file, lc, duration)
-        }
-        resolve()
-      }
-      rec.stop()
-    })
-  }
-
   const endClass = async (lc: LiveClass) => {
-    if (recording) {
-      await stopAndSaveRecording(lc)
-    }
     await act(async () => {
       await api.post(`/live-classes/${lc.id}/end/`)
       await reloadAll()
@@ -209,7 +111,7 @@ export default function CourseLiveRoomPage() {
               </button>
             )}
             {can('live.host') && lc.status === 'live' && (
-              <button type="button" className="btn-bad" onClick={() => setEnding(true)}>
+              <button type="button" className="btn-bad" onClick={() => setEnding({ isRecording: false })}>
                 End live class
               </button>
             )}
@@ -217,44 +119,11 @@ export default function CourseLiveRoomPage() {
 
           {lc.status === 'live' && can('live.host') && (
             <section className="space-y-4">
-              <LiveClassroom path={`/live-classes/${lc.id}`} teacher={{ isRecording: recording, onEndClass: () => setEnding(true) }} onClosed={() => void reloadAll()} />
-              <div className="card flex flex-wrap items-center justify-between gap-3">
-                <div>
-                  <p className="font-medium">Session recording</p>
-                  <p className="text-xs text-ink-2">
-                    Record this live session in your browser and save it straight to the topic for students to replay.
-                  </p>
-                </div>
-                <div className="flex flex-wrap items-center gap-2">
-                  {recording ? (
-                    <>
-                      <span className="inline-flex items-center gap-2 rounded-full bg-bad-bg px-3 py-1 text-xs font-semibold text-bad">
-                        <span className="size-2 animate-pulse rounded-full bg-bad" />
-                        REC {clock(recordSeconds)}
-                      </span>
-                      <button type="button" className="btn-main" onClick={() => void stopAndSaveRecording(lc)}>
-                        Stop & save recording
-                      </button>
-                    </>
-                  ) : (
-                    <button type="button" className="btn-main" disabled={uploadProgress !== null} onClick={() => void startBrowserRecording()}>
-                      <Icon name="video" /> Record session
-                    </button>
-                  )}
-                </div>
-              </div>
-              {uploadProgress !== null && (
-                <div className="card">
-                  <p className="text-sm font-medium">Saving recording to system… {uploadProgress}%</p>
-                  <div className="mt-2 h-2 overflow-hidden rounded-full bg-line">
-                    <div className="h-full bg-brand transition-all" style={{ width: `${uploadProgress}%` }} />
-                  </div>
-                </div>
-              )}
+              <LiveClassroom path={`/live-classes/${lc.id}`} teacher={{ canRecord: lc.recording_enabled, onRecording: () => void refreshWhere((p) => p.startsWith(`/live-classes/${lc.id}/recordings/`)), onEndClass: (isRecording) => setEnding({ isRecording }) }} onClosed={() => void reloadAll()} />
             </section>
           )}
 
-          {uploadProgress !== null && lc.status !== 'live' && (
+          {uploadProgress !== null && (
             <div className="card">
               <p className="text-sm font-medium">Saving recording to system… {uploadProgress}%</p>
               <div className="mt-2 h-2 overflow-hidden rounded-full bg-line">
@@ -285,7 +154,7 @@ export default function CourseLiveRoomPage() {
                       <p className="text-sm text-ink-2">
                         {lc.status === 'ended'
                           ? 'Upload the session recording to save it to this live class and topic.'
-                          : 'Start the live class to record directly, or upload a recording afterwards.'}
+                          : 'Press Record in the class to record it on the server, or upload a recording afterwards.'}
                       </p>
                     </div>
                     {can('live.host') && (
@@ -304,6 +173,8 @@ export default function CourseLiveRoomPage() {
                 className="hidden"
                 onChange={(e) => void handleManualFile(e, lc)}
               />
+
+              <ClassRecordings liveClass={lc} onReady={reloadClass} />
 
               {can('live.attendance_view') && <ClassAttendance liveClass={lc} />}
             </div>
@@ -334,7 +205,7 @@ export default function CourseLiveRoomPage() {
           </div>
 
           {editing && <LiveClassForm courseId={id} liveClass={lc} onClose={() => setEditing(false)} />}
-          {ending && <EndClassModal isRecording={recording} onEnd={() => endClass(lc)} onClose={() => setEnding(false)} />}
+          {ending && <EndClassModal isRecording={ending.isRecording} onEnd={() => endClass(lc)} onClose={() => setEnding(null)} />}
           {cancelling && (
             <FormModal
               title={`Cancel ${lc.title}?`}

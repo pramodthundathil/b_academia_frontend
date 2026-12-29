@@ -564,6 +564,20 @@ export type CertificateImage = { id: string; kind: string; file_name: string; li
 
 // --- live classes & notifications
 export type LiveClassStatus = 'scheduled' | 'live' | 'ended' | 'cancelled'
+export type ClassRecording = {
+  id: string
+  status: 'recording' | 'processing' | 'ready' | 'failed'
+  started_by: string
+  started_at: string
+  stopped_at: string | null
+  completed_at: string | null
+  duration_seconds: number
+  file_size: number
+  error: string
+  /** The video in the topic. Null until it is ready, and after it is deleted. */
+  material: string | null
+}
+
 export type LiveClass = {
   id: string
   course: string

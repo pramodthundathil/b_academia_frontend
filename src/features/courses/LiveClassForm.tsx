@@ -24,6 +24,7 @@ type Values = {
   scheduled_at: string
   duration_minutes: number
   max_participants: number
+  recording_enabled: boolean
   description: string
 }
 
@@ -84,6 +85,7 @@ export function LiveClassForm({
             { name: 'scheduled_at', label: 'Scheduled date & time', type: 'datetime', required: true },
             { name: 'duration_minutes', label: 'Duration (minutes)', type: 'number', min: 1, required: true },
             { name: 'max_participants', label: 'Most people in the room', type: 'number', min: 2, required: true, help: 'You included, 101 at most. The server may allow fewer.' },
+            { name: 'recording_enabled', label: 'The teacher may record this class', type: 'checkbox' },
             { name: 'description', label: 'Agenda / notes', type: 'rich', help: 'Shown to eligible students.' },
           ]
 
@@ -97,6 +99,7 @@ export function LiveClassForm({
                 scheduled_at: liveClass?.scheduled_at ?? defaultTime,
                 duration_minutes: liveClass?.duration_minutes ?? 40,
                 max_participants: liveClass?.max_participants ?? 101,
+                recording_enabled: liveClass?.recording_enabled ?? true,
                 description: liveClass?.description ?? '',
               }}
               submit={liveClass ? 'Save changes' : 'Schedule live class'}
