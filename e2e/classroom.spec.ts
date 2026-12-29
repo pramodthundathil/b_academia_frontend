@@ -126,8 +126,12 @@ test('people on bad networks keep a moving picture, and come back after an outag
   await flowing(student, 'frames')
 
   const before = await receiving(student)
+  const [sentAgain, droppedUp] = [await resentBy(teacher), teachers.droppedUp]
   await student.waitForTimeout(8000)
   const after = await receiving(student)
+  const upload = { resent: (await resentBy(teacher)) - sentAgain, dropped: teachers.droppedUp - droppedUp }
+  console.log('the teacher’s upload:', upload)
+  expect(upload.resent).toBeLessThan(1.5 * upload.dropped) // each lost packet is asked for once or twice, not ten times
   console.log('5% loss for 8 s:', { frames: after.frames - before.frames, asked: after.lost - before.lost, resent: after.resent - before.resent, dropped: net.dropped })
   expect(after.resent - before.resent).toBeGreaterThan(0)
   expect(await resentBy(teacher)).toBeGreaterThan(0)

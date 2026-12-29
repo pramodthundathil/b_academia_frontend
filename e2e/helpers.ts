@@ -4,9 +4,10 @@ import { expect, type Browser, type Page } from '@playwright/test'
 
 type Demo = Record<'password' | 'trainer1' | 'student1' | 'student2' | 'trainer_page' | 'student_page', string>
 
-/** People and a new class, in the containers' own database. */
+/** People and a new class, in the containers' own database, or wherever E2E_DEMO makes them. */
 export function demo(): Demo {
-  const out = execFileSync('docker', ['exec', 'academia-local-django-1', 'python', 'manage.py', 'live_demo'], { encoding: 'utf8' })
+  const [command, ...args] = (process.env.E2E_DEMO ?? 'docker exec academia-local-django-1 python manage.py live_demo').split(' ')
+  const out = execFileSync(command, args, { encoding: 'utf8' })
   return JSON.parse(out.trim().split('\n').at(-1)!)
 }
 
@@ -120,7 +121,7 @@ export const press = (page: Page, name: string | RegExp) => page.getByRole('butt
 export async function badNetwork(loss: number) {
   const front = createSocket('udp4')
   const back = new Map<number, Socket>()
-  const net = { port: 0, cut: false, dropped: 0, bitsPerSecond: Infinity, close: () => [front, ...back.values()].forEach((s) => s.close()) }
+  const net = { port: 0, cut: false, dropped: 0, droppedUp: 0, bitsPerSecond: Infinity, close: () => [front, ...back.values()].forEach((s) => s.close()) }
   const passes = () => {
     const ok = !net.cut && Math.random() >= loss
     if (!ok) net.dropped++
@@ -142,6 +143,7 @@ export async function badNetwork(loss: number) {
       back.set(from.port, server)
     }
     if (passes()) server.send(data, 40001, '127.0.0.1')
+    else net.droppedUp++
   })
   await new Promise<void>((ready) => front.bind(0, ready))
   net.port = front.address().port

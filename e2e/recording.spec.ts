@@ -32,6 +32,7 @@ test('the server records a class and gives back a video', async ({ browser }) =>
     await press(teacher, 'Stop sharing')
     // What the teacher does not allow must not get into the recording either.
     await press(teacher, /^Mute (?!all)/)
+    await expect(student.getByText(/The teacher muted you/)).toBeVisible() // or the page takes the track away again
     muted = await cheat(student, 0, 'audio')
     expect(muted).toBeGreaterThan(20)
     if (process.env.SHOTS) await teacher.screenshot({ path: `${process.env.SHOTS}/recording.png`, fullPage: true })
