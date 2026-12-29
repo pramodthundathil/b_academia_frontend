@@ -36,7 +36,7 @@ const TONES: Record<string, string> = {
   missed: 'bg-bad-bg text-bad',
   cooldown: 'bg-warn-bg text-warn',
   scheduled: 'bg-lilac text-link',
-  live: 'bg-ok-bg text-ok',
+  live: 'bg-ok text-white before:animate-pulse',
   ended: 'bg-neutral-bg text-neutral',
   cancelled: 'bg-bad-bg text-bad',
   present: 'bg-ok-bg text-ok',
@@ -46,9 +46,12 @@ const TONES: Record<string, string> = {
   not_joined: 'bg-neutral-bg text-neutral',
 }
 
+/** Clearer words than the stored value. */
+const NAMES: Record<string, string> = { live: 'Live now', scheduled: 'Upcoming' }
+
 export function Badge({ value, children }: { value: string; children?: ReactNode }) {
   const tone = TONES[value] ?? 'bg-neutral-bg text-neutral'
-  return <span className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-xs font-medium whitespace-nowrap before:size-1.5 before:rounded-full before:bg-current ${tone}`}>{children ?? label(value)}</span>
+  return <span className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-xs font-medium whitespace-nowrap before:size-1.5 before:rounded-full before:bg-current ${tone}`}>{children ?? NAMES[value] ?? label(value)}</span>
 }
 
 export function PageHead({ title, note, children }: { title: ReactNode; note?: ReactNode; children?: ReactNode }) {

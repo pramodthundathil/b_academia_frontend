@@ -14,6 +14,7 @@ export function CourseNav({ id, tab }: { id: string; tab: string }) {
     ['curriculum', 'Curriculum'],
     ['materials', 'Materials'],
     ...(can('live.view') ? [['live', 'Live classes']] : []),
+    ...(can('live.attendance_view') ? [['attendance', 'Attendance']] : []),
     ...(can('assignment.view') ? [['assignments', 'Assignments']] : []),
     ...(can('exam.view') ? [['exams', 'Exams']] : []),
     ...(can('progress.view_students') ? [['students', 'Student progress']] : []),

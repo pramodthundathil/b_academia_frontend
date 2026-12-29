@@ -2,12 +2,13 @@ import { useState } from 'react'
 import { Link, useSearchParams } from 'react-router'
 import type { Field } from '../../components/Form'
 import { Form, FormModal } from '../../components/Form'
+import { classKind, KindLabel } from '../../components/Kind'
 import { Icon } from '../../components/icons'
 import { act, saved } from '../../components/toast'
 import { RichText } from '../../components/RichText'
 import { Badge, Empty, Loaded } from '../../components/ui'
 import { api } from '../../lib/api'
-import { when } from '../../lib/format'
+import { liveMark, when } from '../../lib/format'
 import { useApi } from '../../lib/query'
 import { useCan } from '../../lib/session'
 import type { Lesson, LiveClass, Page, Subject, Topic, TopicDetail } from '../../lib/types'
@@ -176,7 +177,6 @@ function Editor({ courseId, place, onDeleted }: { courseId: string; place: Place
           item.description ? <RichText html={item.description} /> : <p className="text-ink-2">No description.</p>
         )}
       </section>
-      {level === 'topic' && <TopicMaterials courseId={courseId} topic={item} />}
       {(level === 'topic' || level === 'lesson') && (
         <NodeLiveClasses
           courseId={courseId}
@@ -184,6 +184,7 @@ function Editor({ courseId, place, onDeleted }: { courseId: string; place: Place
           topic={level === 'topic' ? (item as Topic) : undefined}
         />
       )}
+      {level === 'topic' && <TopicMaterials courseId={courseId} topic={item} />}
       <WorkPanel courseId={courseId} subject={subject} lesson={lesson} />
       {deleting && (
         <FormModal
@@ -283,8 +284,9 @@ function NodeLiveClasses({ courseId, lesson, topic }: { courseId: string; lesson
           ) : (
             <ul className="mt-3 divide-y divide-line">
               {results.map((lc) => (
-                <li key={lc.id} className="flex flex-wrap items-center justify-between gap-3 py-3">
+                <li key={lc.id} className={`flex flex-wrap items-center justify-between gap-3 px-4 py-3 ${liveMark(lc.status)}`}>
                   <div className="min-w-0">
+                    <KindLabel kind={classKind(lc)} />
                     <Link to={`/courses/${courseId}/live/${lc.id}`} className="link break-words">
                       {lc.title}
                     </Link>
@@ -293,10 +295,7 @@ function NodeLiveClasses({ courseId, lesson, topic }: { courseId: string; lesson
                       {lc.topic_title && !topic ? ` · ${lc.topic_title}` : ''}
                     </p>
                   </div>
-                  <div className="flex items-center gap-2">
-                    {lc.recording && <Badge value="published">Recorded</Badge>}
-                    <Badge value={lc.status} />
-                  </div>
+                  {classKind(lc) === 'live' && <Badge value={lc.status} />}
                 </li>
               ))}
             </ul>

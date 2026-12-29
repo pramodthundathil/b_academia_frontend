@@ -56,6 +56,9 @@
 
 @layer components {
   .card { @apply rounded-card border border-line bg-white p-5 shadow-card; }
+  /* A live class: running now, or still to come. A coloured edge and a light tint. */
+  .live-now { background: linear-gradient(var(--ok), var(--ok)) left / 4px 100% no-repeat color-mix(in srgb, var(--ok-bg) 65%, white); }
+  .live-soon { background: linear-gradient(var(--violet), var(--violet)) left / 4px 100% no-repeat color-mix(in srgb, var(--lilac) 45%, white); }
   .btn-main { @apply btn bg-brand text-on-brand shadow-card hover:brightness-95; }
   .btn-plain { @apply btn border border-line bg-white hover:border-violet/40 hover:bg-canvas; }
   .btn-solid { @apply btn min-h-11 rounded-[10px] bg-link font-semibold text-white hover:bg-link-deep; }
@@ -122,3 +125,16 @@
 :root { --ck-border-radius: 10px; --ck-color-base-border: var(--line); --ck-color-toolbar-border: var(--line); --ck-color-focus-border: var(--violet); --ck-z-default: 20; --ck-z-panel: 60; }
 .ck.ck-editor__editable.ck-content { min-height: 10rem; padding: 0.5rem 1rem; font-family: var(--font-body); font-size: 14px; color: var(--ink); }
 .editor-small .ck.ck-editor__editable.ck-content { min-height: 6rem; }
+
+/* The book reader: a sheet of paper on a desk. The library sets each page's place and `--left` or `--right`. */
+.book-desk { background: radial-gradient(ellipse at 50% 35%, #4a4460, #2a2640 60%, #1d1a2e); color: #fff; }
+.book { transition: transform 0.45s ease; }
+.book.is-zoomed { cursor: grab; }
+.book.is-zoomed .stf__parent { touch-action: auto; }
+.book-bed { position: absolute; inset-block: 0; border-radius: 3px; background: #efeae0; transition: left 0.45s, right 0.45s; box-shadow: 0 0 0 1px #d9d3c6, 2px 3px 0 1px #f6f2ea, 3px 4px 0 1px #cfc8b9, 0 22px 45px -8px rgb(0 0 0 / 0.65); }
+.book-leaf { overflow: hidden; background: #fff; user-select: none; }
+.book-leaf > img { width: 100%; height: 100%; object-fit: contain; pointer-events: none; }
+/* Paper bends down towards the spine. */
+.book-leaf::after { content: ''; position: absolute; inset: 0; pointer-events: none; background: linear-gradient(to right, rgb(0 0 0 / 0.2), rgb(0 0 0 / 0.06) 4%, transparent 12%); }
+.book-leaf.--left::after { background: linear-gradient(to left, rgb(0 0 0 / 0.2), rgb(0 0 0 / 0.06) 4%, transparent 12%); }
+.book-wait { display: flex; height: 100%; flex-direction: column; align-items: center; justify-content: center; gap: 0.75rem; padding: 1rem; text-align: center; color: var(--ink-2); }

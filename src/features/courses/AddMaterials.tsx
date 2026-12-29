@@ -160,7 +160,7 @@ function FileInput(props: { label: string; help: string; accept: string; disable
   )
 }
 
-function TopicChoice({ courseId, value, onChange, disabled }: { courseId: string; value: string; onChange: (id: string) => void; disabled: boolean }) {
+export function TopicChoice({ courseId, value, onChange, disabled }: { courseId: string; value: string; onChange: (id: string) => void; disabled: boolean }) {
   const { data } = useApi<Subject[]>(`/courses/${courseId}/curriculum/`)
   return (
     <label className="block">

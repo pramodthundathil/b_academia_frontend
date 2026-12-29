@@ -33,7 +33,7 @@ export function History({ url, to, note, empty }: Props) {
           head: 'Result',
           cell: (s) => (
             <>
-              {s.kind === 'recording' ? `${s.percent}% watched` : 'Opened'} {s.completed_at && <span className="text-ok">(done)</span>} {note?.(s)}
+              {s.kind === 'recording' ? `${s.percent}% watched` : s.percent ? `${s.percent}% read` : 'Opened'} {s.completed_at && <span className="text-ok">(done)</span>} {note?.(s)}
             </>
           ),
         },

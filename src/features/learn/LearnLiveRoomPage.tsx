@@ -1,24 +1,17 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect } from 'react'
 import { Link, useParams } from 'react-router'
 import { Icon } from '../../components/icons'
-import { JitsiRoom } from '../../components/JitsiRoom'
+import { LiveClassroom } from '../../components/liveclass/LiveClassroom'
 import { Player } from '../../components/Player'
 import { RichText } from '../../components/RichText'
-import { toast } from '../../components/toast'
 import { Badge, Crumb, Details, Loaded, PageHead } from '../../components/ui'
-import { api, messageOf } from '../../lib/api'
 import { spent, when } from '../../lib/format'
 import { useFresh } from '../../lib/query'
-import type { JitsiConfig, MyLiveClassDetail } from '../../lib/types'
-
-type JoinResponse = {
-  attendance: MyLiveClassDetail['attendance']
-  jitsi: JitsiConfig
-}
+import type { MyLiveClass } from '../../lib/types'
 
 export default function LearnLiveRoomPage() {
   const { id = '', liveClassId = '' } = useParams()
-  const query = useFresh<MyLiveClassDetail>(`/learn/live-classes/${liveClassId}/`)
+  const query = useFresh<MyLiveClass>(`/learn/live-classes/${liveClassId}/`)
   const lc = query.data
 
   const refetch = query.refetch
@@ -80,76 +73,13 @@ function UnlockedLiveSession({
   onReload,
 }: {
   courseId: string
-  item: MyLiveClassDetail
+  item: MyLiveClass
   onReload: () => void
 }) {
-  const [joinedJitsi, setJoinedJitsi] = useState<JitsiConfig | null>(null)
-  const [joining, setJoining] = useState(false)
-  const inRoomRef = useRef(false)
-
-  useEffect(() => {
-    if (!joinedJitsi) return
-    inRoomRef.current = true
-    const heartbeat = setInterval(() => {
-      void api.post(`/learn/live-classes/${item.id}/heartbeat/`).catch(() => {})
-    }, 30_000)
-    const leaveNow = () => {
-      if (!inRoomRef.current) return
-      inRoomRef.current = false
-      void api.post(`/learn/live-classes/${item.id}/leave/`, {}, true).catch(() => {})
-    }
-    window.addEventListener('pagehide', leaveNow)
-    return () => {
-      clearInterval(heartbeat)
-      window.removeEventListener('pagehide', leaveNow)
-      leaveNow()
-    }
-  }, [joinedJitsi, item.id])
-
-  const joinClass = async () => {
-    setJoining(true)
-    try {
-      const res = await api.post<JoinResponse>(`/learn/live-classes/${item.id}/join/`)
-      setJoinedJitsi(res.jitsi)
-    } catch (error) {
-      toast(messageOf(error), true)
-      onReload()
-    } finally {
-      setJoining(false)
-    }
-  }
-
-  const leaveClass = async () => {
-    inRoomRef.current = false
-    setJoinedJitsi(null)
-    await api.post(`/learn/live-classes/${item.id}/leave/`, {}, true).catch(() => {})
-    onReload()
-  }
-
   return (
     <div className="space-y-6">
-      {item.status === 'live' && joinedJitsi && (
-        <div className="space-y-3">
-          <div className="flex flex-wrap items-center justify-between gap-3 rounded-card bg-ok-bg px-4 py-3 text-ok">
-            <span className="text-sm font-medium">You are in the live session. Attendance is being recorded.</span>
-            <button type="button" className="btn-plain" onClick={() => void leaveClass()}>
-              Leave class
-            </button>
-          </div>
-          <JitsiRoom config={joinedJitsi} onLeft={() => void leaveClass()} />
-        </div>
-      )}
-
-      {item.status === 'live' && !joinedJitsi && (
-        <div className="card flex flex-wrap items-center justify-between gap-4 border-ok/40 bg-ok-bg/40">
-          <div>
-            <h2 className="text-lg">This class is live now</h2>
-            <p className="text-sm text-ink-2">Join the session to participate and record your attendance.</p>
-          </div>
-          <button type="button" className="btn-main" disabled={joining} onClick={() => void joinClass()}>
-            <Icon name="video" /> {joining ? 'Joining…' : 'Join live class'}
-          </button>
-        </div>
+      {item.status === 'live' && (
+        <LiveClassroom path={`/learn/live-classes/${item.id}`} onClosed={onReload} />
       )}
 
       {item.status === 'scheduled' && (
@@ -181,7 +111,7 @@ function UnlockedLiveSession({
 
       {item.status === 'ended' && !item.recording && (
         <div className="card text-ink-2">
-          <p>This live class has ended. The recording has not been saved yet.</p>
+          <p>This live class has ended. If it was recorded, the recording will appear here.</p>
         </div>
       )}
 

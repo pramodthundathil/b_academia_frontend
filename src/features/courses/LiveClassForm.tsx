@@ -23,8 +23,9 @@ type Values = {
   title: string
   scheduled_at: string
   duration_minutes: number
+  max_participants: number
+  recording_enabled: boolean
   description: string
-  meeting_url: string
 }
 
 /** Schedule or edit a live class on any lesson or topic of the course. */
@@ -83,12 +84,9 @@ export function LiveClassForm({
             { name: 'title', label: 'Title', required: true },
             { name: 'scheduled_at', label: 'Scheduled date & time', type: 'datetime', required: true },
             { name: 'duration_minutes', label: 'Duration (minutes)', type: 'number', min: 1, required: true },
+            { name: 'max_participants', label: 'Most people in the room', type: 'number', min: 2, required: true, help: 'You included, 101 at most. The server may allow fewer.' },
+            { name: 'recording_enabled', label: 'The teacher may record this class', type: 'checkbox' },
             { name: 'description', label: 'Agenda / notes', type: 'rich', help: 'Shown to eligible students.' },
-            {
-              name: 'meeting_url',
-              label: 'Custom meeting link',
-              help: 'Leave empty to automatically create a secure Jitsi Meet room.',
-            },
           ]
 
           return (
@@ -99,9 +97,10 @@ export function LiveClassForm({
                 topic: liveClass?.topic ?? defaultTopicId,
                 title: liveClass?.title ?? defaultTitle,
                 scheduled_at: liveClass?.scheduled_at ?? defaultTime,
-                duration_minutes: liveClass?.duration_minutes ?? 60,
+                duration_minutes: liveClass?.duration_minutes ?? 40,
+                max_participants: liveClass?.max_participants ?? 101,
+                recording_enabled: liveClass?.recording_enabled ?? true,
                 description: liveClass?.description ?? '',
-                meeting_url: liveClass && !liveClass.meeting_url.endsWith(`/${liveClass.room_name}`) ? liveClass.meeting_url : '',
               }}
               submit={liveClass ? 'Save changes' : 'Schedule live class'}
               onValues={(v) => {

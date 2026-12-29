@@ -1,4 +1,5 @@
 import { ApiError, api } from './api'
+import type { Material } from './types'
 
 type Started = { id: string; chunk_size: number }
 type Progress = { received: number; ready: boolean }
@@ -42,12 +43,25 @@ async function sendChunks(
  */
 export async function uploadFile(
   file: File,
-  about: { course: string; topic?: string; kind: 'recording' | 'reference'; duration_seconds?: number },
+  about: { course: string; topic?: string; kind: 'recording' | 'reference'; duration_seconds?: number; title?: string; description?: string; status?: Material['status'] },
   onProgress: (fraction: number) => void,
   signal: AbortSignal,
 ) {
   const { id, chunk_size } = await api.post<Started>('/materials/', { ...about, file_name: file.name, size: file.size })
   await sendChunks(id, chunk_size, file, onProgress, signal)
+  return id
+}
+
+/** Put a new PDF in place of one. Students keep the old one until all of the new one has arrived. */
+export async function replaceFile(material: string, file: File, onProgress: (fraction: number) => void, signal: AbortSignal) {
+  const { id, chunk_size } = await api.post<Started>(`/materials/${material}/replace/`, { file_name: file.name, size: file.size })
+  await sendChunks(id, chunk_size, file, onProgress, signal)
+}
+
+export function uploadCover(material: string, file: File) {
+  const body = new FormData()
+  body.append('file', file)
+  return api.put(`/materials/${material}/cover/`, body)
 }
 
 /** Upload and save a live class recording directly to the live class and its topic. */

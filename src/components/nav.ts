@@ -11,6 +11,7 @@ const STAFF: Group[] = [
     items: [
       { label: 'Dashboard', to: '/', icon: 'home', end: true },
       { label: 'Courses', to: '/courses', icon: 'book', permission: 'course.view' },
+      { label: 'Books', to: '/books', icon: 'layers', permission: 'material.upload' },
       { label: 'Score cards', to: '/scorecards', icon: 'award', permission: 'scorecard.view' },
     ],
   },
@@ -23,6 +24,7 @@ const STAFF: Group[] = [
       { label: 'Roles', to: '/roles', icon: 'shield', permission: 'role.view' },
     ],
   },
+  { label: 'Reports', items: [{ label: 'Attendance', to: '/attendance', icon: 'clock', permission: 'live.attendance_view' }] },
   {
     label: 'Fees',
     items: [
