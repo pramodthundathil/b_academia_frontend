@@ -4,6 +4,8 @@ export class ApiError extends Error {
   status: number
   code: string
   details: Record<string, unknown>
+  /** Seconds to wait before asking again, when the server says so. */
+  retryAfter = 0
 
   constructor(status: number, code: string, message: string, details: Record<string, unknown> = {}) {
     super(message)
@@ -52,12 +54,14 @@ async function send<T>(path: string, method: string, body?: unknown, keepalive =
   const data = await response.json().catch(() => null)
   if (!response.ok || data === null) {
     const e = data?.error
-    throw new ApiError(
+    const problem = new ApiError(
       response.status,
       e?.code ?? 'error',
       e?.message ?? 'Something went wrong on the server. Please try again.',
       e?.details,
     )
+    problem.retryAfter = Number(response.headers.get('Retry-After')) || 0
+    throw problem
   }
   return data as T
 }
@@ -103,8 +107,22 @@ async function call<T>(path: string, method: string, body?: unknown, keepalive =
   }
 }
 
+/** Longer than this, it is better to show the problem than to keep someone waiting. */
+const LONGEST_WAIT = 30
+
+/** Reading is safe to repeat. After "too many requests", wait as long as the server asks and try once more. */
+async function read<T>(path: string): Promise<T> {
+  try {
+    return await call<T>(path, 'GET')
+  } catch (error) {
+    if (!(error instanceof ApiError) || error.status !== 429 || error.retryAfter > LONGEST_WAIT) throw error
+    await new Promise((done) => setTimeout(done, (error.retryAfter || 1) * 1000 + Math.random() * 1000))
+    return call<T>(path, 'GET')
+  }
+}
+
 export const api = {
-  get: <T>(path: string) => call<T>(path, 'GET'),
+  get: read,
   /** `keepalive` lets the request finish even if the page is closing. */
   post: <T>(path: string, body: unknown = {}, keepalive = false) => call<T>(path, 'POST', body, keepalive),
   put: <T>(path: string, body: unknown) => call<T>(path, 'PUT', body),

@@ -111,7 +111,7 @@ function UnlockedLiveSession({
 
       {item.status === 'ended' && !item.recording && (
         <div className="card text-ink-2">
-          <p>This live class has ended. The recording has not been saved yet.</p>
+          <p>This live class has ended. If it was recorded, the recording will appear here.</p>
         </div>
       )}
 
