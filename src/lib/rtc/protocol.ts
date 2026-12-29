@@ -19,6 +19,7 @@ export type Person = {
 export type ChatMessage = { id: string; name: string; role: string; text: string; at: string }
 
 export type RoomAccess = {
+  /** A path on this site, or a full address when the live server has its own. */
   ws_path: string
   ticket: string
   ice_servers: RTCIceServer[]

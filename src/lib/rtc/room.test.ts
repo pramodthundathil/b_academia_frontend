@@ -67,6 +67,13 @@ const settle = () => vi.advanceTimersByTimeAsync(0)
 const wait = (ms: number) => vi.advanceTimersByTimeAsync(ms)
 
 describe('a visit', () => {
+  it('goes to the live server when that has its own address', async () => {
+    const { room } = visit(vi.fn(async () => ({ ...access, ws_path: 'https://live.example/rt/ws' })))
+    room.join()
+    await settle()
+    expect(last().url).toBe('wss://live.example/rt/ws')
+  })
+
   it('enters with a ticket kept out of the address', async () => {
     const { room, enter, transport } = visit()
     room.join()

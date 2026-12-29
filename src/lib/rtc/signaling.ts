@@ -75,7 +75,7 @@ export class Signaling {
     }
     if (this.over || !this.access) return
     const { ws_path, ticket } = this.access
-    const ws = new WebSocket(`${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}${ws_path}`)
+    const ws = new WebSocket(new URL(ws_path, `${location.protocol}//${location.host}`).href.replace(/^http/, 'ws'))
     this.ws = ws
     // A network that swallows packets gives no error, so do not wait for ever.
     const limit = setTimeout(() => ws === this.ws && this.lost(0), ANSWER_LIMIT)
