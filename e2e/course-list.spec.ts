@@ -35,7 +35,7 @@ test('live classes, recordings, assignments and exams are easy to tell apart', a
   const out = execFileSync('docker', ['exec', 'academia-local-django-1', 'python', 'manage.py', 'shell', '-v0', '-c', FILL], { encoding: 'utf8' })
   const at = JSON.parse(out.trim().split('\n').at(-1)!)
   const page = await person(browser, d.student1, d.password)
-  let place = page.getByRole('region', { name: 'Course path' }) // not the list beside it
+  let place = page.getByRole('region', { name: 'Course content' }) // not the list beside it
   const row = (title: string) => place.getByRole('listitem').filter({ hasText: title }).last()
 
   await page.goto(at.course)

@@ -9,6 +9,7 @@ import { useApi } from '../../lib/query'
 import { useMe } from '../../lib/session'
 import type { MyCourse, MyLiveClass, Page } from '../../lib/types'
 import { StudentPayButton } from './StudentPayButton'
+import { Updates } from './Updates'
 
 export default function MyCoursesPage() {
   const me = useMe()
@@ -22,6 +23,7 @@ export default function MyCoursesPage() {
   return (
     <>
       <PageHead title={`Hello, ${me.user.full_name.split(' ')[0]}`} note="Choose a course to carry on." />
+      <Updates className="mb-6" />
       <UpcomingLiveClasses />
       <DataList<MyCourse> url="/learn/courses/" card={(e) => <CourseCard course={e} />} empty="You are not in any course yet. Your academy will add you." />
     </>
@@ -74,7 +76,7 @@ function CourseCard({ course: c }: { course: MyCourse }) {
   const pendingCourse = !deleted && c.access_scope === 'course' && c.payment_status === 'pending' && c.status === 'active'
   return (
     <article className={`card flex flex-col overflow-hidden p-0 ${!deleted && (c.has_access || pendingCourse) ? '' : 'opacity-75'}`}>
-      <Cover title={c.course} />
+      <Cover title={c.course} image={c.image} />
       <div className="flex flex-1 flex-col p-5">
         <div className="flex items-start justify-between gap-2">
           <h2 className="text-lg break-words">{c.course}</h2>

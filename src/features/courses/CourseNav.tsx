@@ -1,35 +1,28 @@
+import { Link } from 'react-router'
 import { SubNav } from '../../components/SubNav'
 import { useApi } from '../../lib/query'
 import { useCan } from '../../lib/session'
-import type { Course, CourseDetail, Page } from '../../lib/types'
+import type { CourseDetail } from '../../lib/types'
+import { CourseSwitch } from './CourseSwitch'
+import { groupsFor } from './tabs'
 
-/** The row under the top bar: everything in one course. */
-export function CourseNav({ id, tab }: { id: string; tab: string }) {
+/** The row under the top bar: everything in one course. Pages about a part of it also start with its name. */
+export function CourseNav({ id, tab, isHome }: { id: string; tab: string; /** The page shows the name itself. */ isHome?: boolean }) {
   const can = useCan()
   const allowed = can('course.view')
   const { data: course, error } = useApi<CourseDetail>(allowed ? `/courses/${id}/` : null)
-  const { data: others } = useApi<Page<Course>>(allowed ? '/courses/?page_size=50&ordering=title' : null)
   if (!allowed || error) return null
-  const tabs = [
-    ['curriculum', 'Curriculum'],
-    ['materials', 'Materials'],
-    ...(can('live.view') ? [['live', 'Live classes']] : []),
-    ...(can('live.attendance_view') ? [['attendance', 'Attendance']] : []),
-    ...(can('assignment.view') ? [['assignments', 'Assignments']] : []),
-    ...(can('exam.view') ? [['exams', 'Exams']] : []),
-    ...(can('progress.view_students') ? [['students', 'Student progress']] : []),
-    ...(can('scorecard.view') ? [['scorecards', 'Score cards']] : []),
-    ...(can('enrollment.view') ? [['enrolments', 'Enrolments']] : []),
-    ['plans', 'Fee plans'],
-    ['trainers', 'Trainers'],
-    ['about', 'About'],
-  ]
   return (
-    <SubNav
-      title={course?.title ?? 'Course'}
-      courses={others?.results.map((o) => ({ id: o.id, title: o.title, to: `/courses/${o.id}?tab=${tab}` }))}
-      all={{ label: 'All courses', to: '/courses' }}
-      tabs={tabs.map(([key, label]) => ({ label, to: `/courses/${id}?tab=${key}`, active: tab === key }))}
-    />
+    <>
+      <SubNav tabs={groupsFor(can).map((g) => ({ label: g.label, icon: g.icon, to: `/courses/${id}?tab=${g.tabs[0].key}`, active: g.tabs.some((t) => t.key === tab) }))} />
+      {!isHome && (
+        <div className="mb-4 flex min-h-10 flex-wrap items-center gap-x-3 gap-y-2">
+          <Link to={`/courses/${id}?tab=${tab}`} className="min-w-0 font-display text-base font-semibold break-words hover:text-link">
+            {course?.title ?? 'Course'}
+          </Link>
+          <CourseSwitch id={id} tab={tab} />
+        </div>
+      )}
+    </>
   )
 }

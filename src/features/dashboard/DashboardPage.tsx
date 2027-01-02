@@ -1,12 +1,14 @@
 import { Link } from 'react-router'
 import type { IconName } from '../../components/icons'
 import { Icon } from '../../components/icons'
-import { useShortcuts } from '../../components/nav'
+import { usePanel, useShortcuts } from '../../components/nav'
+import { PanelCards } from '../../components/Panels'
 import { Badge, Empty, Loaded, PageHead, Panel, Tile, Who } from '../../components/ui'
 import { date, money } from '../../lib/format'
 import { useApi } from '../../lib/query'
 import { useMe } from '../../lib/session'
 import type { Dashboard, Enrollment } from '../../lib/types'
+import { Waiting } from './Waiting'
 
 const ICONS: Record<string, IconName> = { '/students': 'users', '/trainers': 'teacher', '/courses': 'book', '/enrollments': 'enrol' }
 
@@ -16,6 +18,8 @@ export default function DashboardPage() {
   return (
     <>
       <PageHead title={`Hello, ${me.user.full_name.split(' ')[0]}`} note={`Here is how ${me.academy.name} is doing.`} />
+      <PanelCards />
+      <Waiting />
       <Loaded query={query}>
         {(d) => (
           <div className="space-y-6">
@@ -51,7 +55,7 @@ function Stat({ to, icon, value, label, wide }: { to: string; icon: IconName; va
 
 /** The jobs people come here to do, one press away. */
 function QuickActions() {
-  const shortcuts = useShortcuts()
+  const shortcuts = useShortcuts(usePanel())
   if (shortcuts.length === 0) return null
   return (
     <section aria-label="Quick actions" className="card grid grid-cols-2 gap-2 p-3 sm:grid-cols-[repeat(auto-fit,minmax(9rem,1fr))]">

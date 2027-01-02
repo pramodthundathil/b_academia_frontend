@@ -3,6 +3,7 @@ import { useState } from 'react'
 import { Link, useParams } from 'react-router'
 import { Description } from '../../components/Description'
 import { Icon } from '../../components/icons'
+import { Bar } from '../../components/Progress'
 import { Empty } from '../../components/ui'
 import { clock, date, when } from '../../lib/format'
 import { useApi } from '../../lib/query'
@@ -10,6 +11,7 @@ import type { LearnCourse, LearnLesson, LearnSubject, MyAssignmentRow, MyLiveCla
 import { PathSubject } from './CoursePath'
 import { goalOf } from './goal'
 import { useCourse } from './LearnLayout'
+import { Updates } from './Updates'
 import { assignmentNote } from './work'
 
 /** The course: what is next, the whole path, and what is due. A link to one subject opens it in the path. */
@@ -20,25 +22,38 @@ export default function LearnCoursePage() {
 
 function CourseHome({ id, subjectId, course: c }: { id: string; subjectId?: string; course: LearnCourse }) {
   const current = c.subjects.find((s) => s.lessons.some((l) => l.topics.some((t) => t.id === c.next?.id)))
-  const [open, setOpen] = useState(subjectId ?? current?.id ?? c.subjects[0]?.id ?? '')
+  // One lesson is open at first: the one to go on with. The rest open when asked.
+  const [open, setOpen] = useState<string[]>(() => {
+    const subject = c.subjects.find((s) => s.id === subjectId) ?? current ?? c.subjects[0]
+    const lesson = subject?.lessons.find((l) => l.topics.some((t) => t.id === c.next?.id)) ?? subject?.lessons.find((l) => l.state !== 'completed' && l.state !== 'locked') ?? subject?.lessons[0]
+    return [subject?.id, lesson?.id].filter((id) => id !== undefined)
+  })
+  const toggle = (id: string) => setOpen((now) => (now.includes(id) ? now.filter((o) => o !== id) : [...now, id]))
   const lessons = c.subjects.flatMap((s) => s.lessons)
   const lessonsDone = lessons.filter((l) => l.state === 'completed').length
   return (
     <div className="text-base">
       <UpNext id={id} course={c} subject={current} />
+      <Updates className="mt-6" />
       <div className="mt-10 grid gap-x-16 gap-y-12 lg:grid-cols-[minmax(0,1fr)_20rem]">
         <div className="min-w-0">
           <section aria-labelledby="path-title">
-            <div className="mb-3 flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
-              <h2 id="path-title" className="text-[22px]">Course path</h2>
-              <p className="text-ink-2">
-                {lessonsDone} of {lessons.length} {lessons.length === 1 ? 'lesson' : 'lessons'} done
-              </p>
-            </div>
+            <h2 id="path-title" className="text-[22px]">Course content</h2>
+            {lessons.length > 0 && (
+              <div className="mt-3 mb-5">
+                <div className="mb-2 flex flex-wrap justify-between gap-x-4 text-[15px]">
+                  <p className="font-medium">{c.percent}% complete</p>
+                  <p className="text-ink-2">
+                    {lessonsDone} of {lessons.length} {lessons.length === 1 ? 'lesson' : 'lessons'} done
+                  </p>
+                </div>
+                <Bar percent={c.percent} label="Course progress" />
+              </div>
+            )}
             {c.subjects.length === 0 && <Empty>Nothing has been added to this course yet.</Empty>}
             <ol>
               {c.subjects.map((s, i) => (
-                <PathSubject key={s.id} courseId={id} subject={s} number={i + 1} open={open === s.id} current={s === current} onToggle={() => setOpen(open === s.id ? '' : s.id)} nextId={c.next?.id} jump={s.id === subjectId} />
+                <PathSubject key={s.id} courseId={id} subject={s} number={i + 1} open={open} current={s === current} onToggle={toggle} nextId={c.next?.id} jump={s.id === subjectId} />
               ))}
             </ol>
           </section>

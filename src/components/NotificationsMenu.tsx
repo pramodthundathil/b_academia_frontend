@@ -1,8 +1,9 @@
 import { useEffect, useRef, useState } from 'react'
 import { useLocation, useNavigate } from 'react-router'
-import { api } from '../lib/api'
 import { ago, when } from '../lib/format'
-import { refreshWhere, useApi } from '../lib/query'
+import { leaves } from '../lib/motion'
+import { markAllRead, markRead } from '../lib/notifications'
+import { usePolled } from '../lib/query'
 import type { AppNotification, NotificationPage } from '../lib/types'
 import { Icon } from './icons'
 
@@ -12,21 +13,11 @@ export function NotificationsMenu() {
   const box = useRef<HTMLDivElement>(null)
   const navigate = useNavigate()
   const { key } = useLocation()
-  const { data, refetch } = useApi<NotificationPage>('/notifications/?page_size=20')
+  const { data, refetch } = usePolled<NotificationPage>('/notifications/?page_size=20')
 
   useEffect(() => {
     setOpen(false)
   }, [key])
-
-  useEffect(() => {
-    const timer = setInterval(() => void refetch(), 30_000)
-    const onFocus = () => void refetch()
-    window.addEventListener('focus', onFocus)
-    return () => {
-      clearInterval(timer)
-      window.removeEventListener('focus', onFocus)
-    }
-  }, [refetch])
 
   useEffect(() => {
     if (!open) return
@@ -51,16 +42,8 @@ export function NotificationsMenu() {
 
   const openNotification = async (n: AppNotification) => {
     setOpen(false)
-    if (!n.read_at) {
-      await api.post(`/notifications/${n.id}/read/`).catch(() => {})
-      await refreshWhere((p) => p.startsWith('/notifications/'))
-    }
+    await markRead(n)
     if (n.link) navigate(n.link)
-  }
-
-  const markAll = async () => {
-    await api.post('/notifications/read-all/')
-    await refreshWhere((p) => p.startsWith('/notifications/'))
   }
 
   return (
@@ -85,14 +68,15 @@ export function NotificationsMenu() {
       </button>
       {open && (
         <div
+          ref={leaves}
           role="region"
           aria-label="Notifications"
-          className="rise fixed inset-x-3 top-16 z-50 max-h-[75vh] overflow-y-auto rounded-card border border-line bg-white p-2 text-ink shadow-pop sm:absolute sm:inset-x-auto sm:top-full sm:right-0 sm:mt-2 sm:w-96"
+          className="pop pop-right fixed inset-x-3 top-16 z-50 max-h-[75vh] overflow-y-auto rounded-card border border-line bg-white p-2 text-ink shadow-pop sm:absolute sm:inset-x-auto sm:top-full sm:right-0 sm:mt-2 sm:w-96"
         >
           <div className="flex items-center justify-between gap-2 border-b border-line px-3 py-2">
             <h2 className="text-sm font-semibold">Notifications</h2>
             {unread > 0 && (
-              <button type="button" className="link text-xs" onClick={markAll}>
+              <button type="button" className="link text-xs" onClick={() => void markAllRead()}>
                 Mark all read
               </button>
             )}

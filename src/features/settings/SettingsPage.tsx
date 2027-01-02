@@ -173,7 +173,7 @@ function AcademyLogoField({ logo }: { logo: string }) {
       )}
       <div className="min-w-0 flex-1">
         <p className="text-sm font-medium">Academy logo</p>
-        <p className="text-xs text-ink-2">Shown in the top navigation bar. PNG, JPG, WEBP, or SVG up to 2 MB.</p>
+        <p className="text-xs text-ink-2">The main logo in the academy, trainer and student portals. PNG, JPG, WEBP, or SVG up to 2 MB.</p>
         <div className="mt-2 flex flex-wrap gap-2">
           <input
             ref={inputRef}

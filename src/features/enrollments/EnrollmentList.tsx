@@ -18,6 +18,7 @@ export function EnrollmentList({ fixed, hide, empty }: Props) {
           label: 'Status',
           options: ['active', 'frozen', 'expired', 'revoked', 'completed'].map((value) => ({ value, label: label(value) })),
         },
+        { name: 'show', label: 'Fees', options: [{ value: 'unpaid', label: 'Not paid yet' }], isMenu: true },
       ]}
       columns={[
         {

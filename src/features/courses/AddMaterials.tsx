@@ -1,10 +1,10 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useId, useRef, useState } from 'react'
+import { Picker } from '../../components/Picker'
 import { saved } from '../../components/toast'
 import { Modal } from '../../components/ui'
 import { api, messageOf } from '../../lib/api'
 import { fileSize } from '../../lib/format'
-import { useApi } from '../../lib/query'
-import type { Subject, Topic } from '../../lib/types'
+import type { Topic, TopicRow } from '../../lib/types'
 import { uploadFile, videoLength } from '../../lib/upload'
 
 const VIDEO = '.mp4,.m4v,.mov,.webm'
@@ -160,25 +160,14 @@ function FileInput(props: { label: string; help: string; accept: string; disable
   )
 }
 
+const place = (t: TopicRow) => ({ value: t.id, label: `${t.lesson}: ${t.title}`, note: t.subject })
+
 export function TopicChoice({ courseId, value, onChange, disabled }: { courseId: string; value: string; onChange: (id: string) => void; disabled: boolean }) {
-  const { data } = useApi<Subject[]>(`/courses/${courseId}/curriculum/`)
+  const id = useId()
   return (
-    <label className="block">
-      <span className="mb-1 block font-medium">Add to</span>
-      <select className="input" value={value} disabled={disabled} onChange={(e) => onChange(e.target.value)}>
-        <option value="">The whole course</option>
-        {data?.map((s) => (
-          <optgroup key={s.id} label={s.title}>
-            {s.lessons.flatMap((l) =>
-              l.topics.map((t) => (
-                <option key={t.id} value={t.id}>
-                  {l.title}: {t.title}
-                </option>
-              )),
-            )}
-          </optgroup>
-        ))}
-      </select>
-    </label>
+    <div>
+      <label htmlFor={id} className="mb-1 block font-medium">Add to</label>
+      <Picker id={id} source={`/topics/?course=${courseId}`} option={place} none="The whole course" value={value} disabled={disabled} onChange={onChange} />
+    </div>
   )
 }

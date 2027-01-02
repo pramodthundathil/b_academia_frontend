@@ -1,5 +1,5 @@
 import { skipToken } from '@reduxjs/toolkit/query/react'
-import { useMemo } from 'react'
+import { useEffect, useMemo } from 'react'
 import type { ApiError } from './api'
 import type { Problem } from './data'
 import { dataApi, errorOf } from './data'
@@ -24,9 +24,26 @@ export function useApi<T>(path: string | null): Query<T> {
   return useResult<T>(q, q.currentData)
 }
 
+/** The same, and read again now and then, and on coming back to the window: for what others change. */
+export function usePolled<T>(path: string | null, seconds = 30): Query<T> {
+  const query = useApi<T>(path)
+  const { refetch } = query
+  useEffect(() => {
+    if (!path) return
+    const again = () => void (document.hidden || refetch())
+    const timer = setInterval(again, seconds * 1000)
+    window.addEventListener('focus', again)
+    return () => {
+      clearInterval(timer)
+      window.removeEventListener('focus', again)
+    }
+  }, [path, refetch, seconds])
+  return query
+}
+
 /** The same for lists: keeps showing the last page while the next one loads. */
-export function useList<T>(path: string): Query<T> & { isOld: boolean } {
-  const q = dataApi.useGetQuery(path, { refetchOnMountOrArgChange: STALE })
+export function useList<T>(path: string | null): Query<T> & { isOld: boolean } {
+  const q = dataApi.useGetQuery(path ?? skipToken, { refetchOnMountOrArgChange: STALE })
   return { ...useResult<T>(q, q.data), isOld: q.data !== undefined && q.currentData === undefined }
 }
 

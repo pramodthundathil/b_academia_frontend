@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { Link, useNavigate, useParams, useSearchParams } from 'react-router'
+import { Link, useLocation, useNavigate, useParams, useSearchParams } from 'react-router'
 import { DataList } from '../../components/DataList'
 import type { Field } from '../../components/Form'
 import { Form, FormModal } from '../../components/Form'
@@ -12,12 +12,19 @@ import { useCan } from '../../lib/session'
 import type { AttemptRow, Exam, ExamActivityRow, ExamDetail, Subject } from '../../lib/types'
 import { activitySummary } from '../learn/work'
 import { Questions } from './Questions'
+import { ATTEMPT_STATUS as STATUS } from './status'
+
+/** The list this was opened from, or the exams of the course. */
+function useBack(courseId: string): string {
+  return (useLocation().state as { from?: string } | null)?.from ?? `/courses/${courseId}?tab=exams`
+}
 
 /** Make or edit an exam: its lessons, its questions, and the students taking it. */
 export default function ExamPage() {
   const { id = '', examId = '' } = useParams()
   const [params] = useSearchParams()
   const isNew = examId === 'new'
+  const back = useBack(id)
   const subjects = useApi<Subject[]>(`/courses/${id}/curriculum/`)
   const query = useApi<ExamDetail>(isNew ? null : `/exams/${examId}/`)
   // From a lesson, start with that lesson; from a subject, with all of its lessons.
@@ -25,7 +32,7 @@ export default function ExamPage() {
   const chosen = (list: Subject[]) => (lesson ? [lesson] : (list.find((s) => s.id === params.get('subject'))?.lessons.map((l) => l.id) ?? []))
   return (
     <div className="mx-auto max-w-4xl">
-      <Crumb to={`/courses/${id}?tab=exams`}>All exams</Crumb>
+      <Crumb to={back}>All exams</Crumb>
       <Loaded query={subjects}>
         {(list) =>
           isNew ? (
@@ -47,6 +54,8 @@ function Existing({ courseId, exam: e, subjects }: { courseId: string; exam: Exa
   const navigate = useNavigate()
   const [params, setParams] = useSearchParams()
   const [deleting, setDeleting] = useState(false)
+  const back = useBack(courseId)
+  const { state } = useLocation()
   const tab = params.get('view') ?? 'questions'
   const url = `/exams/${e.id}/`
   const waiting = e.requests + e.to_mark
@@ -84,7 +93,7 @@ function Existing({ courseId, exam: e, subjects }: { courseId: string; exam: Exa
       )}
       <nav aria-label="Exam" className="pills mb-5 w-fit">
         {tabs.map(([key, name]) => (
-          <button key={key} type="button" aria-current={tab === key ? 'page' : undefined} onClick={() => setParams({ view: key })} className="pill">
+          <button key={key} type="button" aria-current={tab === key ? 'page' : undefined} onClick={() => setParams({ view: key }, { state })} className="pill">
             {name}
           </button>
         ))}
@@ -102,7 +111,7 @@ function Existing({ courseId, exam: e, subjects }: { courseId: string; exam: Exa
           onClose={() => setDeleting(false)}
           onSubmit={async () => {
             await api.delete(url)
-            navigate(`/courses/${courseId}?tab=exams`)
+            navigate(back)
             await saved('Exam deleted')
           }}
         >
@@ -115,6 +124,7 @@ function Existing({ courseId, exam: e, subjects }: { courseId: string; exam: Exa
 
 function Details({ courseId, subjects, exam, start }: { courseId: string; subjects: Subject[]; exam?: Exam; start: string[] }) {
   const navigate = useNavigate()
+  const { state } = useLocation()
   const can = useCan()
   const groups = subjects.filter((s) => s.lessons.length).map((s) => ({ label: s.title, options: s.lessons.map((l) => ({ value: l.id, label: l.is_published ? l.title : `${l.title} (hidden)` })) }))
   if (!can(exam ? 'exam.update' : 'exam.create')) return <p className="card">You do not have permission to change this exam.</p>
@@ -145,23 +155,13 @@ function Details({ courseId, subjects, exam, start }: { courseId: string; subjec
             await saved('Saved')
           } else {
             const made = await api.post<Exam>('/exams/', { ...data, course: courseId })
-            navigate(`/courses/${courseId}/exams/${made.id}`, { replace: true })
+            navigate(`/courses/${courseId}/exams/${made.id}`, { replace: true, state })
             await saved('Exam added. Now add its questions.')
           }
         }}
       />
     </div>
   )
-}
-
-const STATUS = {
-  requested: 'Reschedule requested',
-  approved: 'Scheduled',
-  declined: 'Declined',
-  missed: 'Missed',
-  started: 'Taking it now',
-  submitted: 'To mark',
-  marked: 'Marked',
 }
 
 function Students({ courseId, exam }: { courseId: string; exam: Exam }) {

@@ -6,7 +6,7 @@ export default function ScoreCardsPage() {
   const can = useCan()
   return (
     <>
-      <PageHead title="Score cards" note={can('certificate.issue') ? 'Marks of every student. Open one to issue a certificate.' : 'Marks and answers of every student.'} />
+      <PageHead title="Score cards" note={can('certificate.issue') ? 'Marks of every student. Open one to issue a certificate or a printed score card.' : 'Marks and answers of every student.'} />
       <ScoreCardList empty="No students enrolled yet." />
     </>
   )

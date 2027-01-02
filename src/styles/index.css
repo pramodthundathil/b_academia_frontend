@@ -41,6 +41,8 @@
 .learn { --violet-ink: #4426cc; --violet-deep: #3619b0; --lilac: #eeebfe; --ink: #16132b; --ink-2: #5d5a73; --line: #e4e2ee; background: #fff; color: var(--ink); }
 
 @layer base {
+  /* No pinch or double-tap zoom on phones. iPhones ignore the page's own setting, so it is said here too. */
+  html { touch-action: pan-x pan-y; -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
   body { background: var(--bg); color: var(--ink); font-size: 14px; line-height: 1.5; -webkit-font-smoothing: antialiased; }
   h1, h2, h3 { font-family: var(--font-display); font-weight: 600; text-wrap: balance; }
   h1 { letter-spacing: -0.02em; line-height: 1.25; }
@@ -79,11 +81,41 @@
   /* A row of choices, one of them on. */
   .pills { @apply flex max-w-full gap-1 overflow-x-auto rounded-xl border border-line bg-white p-1; scrollbar-width: none; }
   .pill { @apply flex min-h-9 items-center gap-2 rounded-lg px-3 font-medium whitespace-nowrap text-ink-2 transition hover:text-ink aria-[current]:bg-brand-soft aria-[current]:text-ink; }
-  .shade { @apply animate-pulse rounded-lg bg-line/80; }
+  /* A grey shape while something loads, with a light passing over it. */
+  .shade { @apply relative overflow-hidden rounded-lg bg-line/80; }
+  .shade::after { content: ''; position: absolute; inset: 0; background: linear-gradient(90deg, transparent, rgb(255 255 255 / 0.7), transparent); animation: gleam 1.4s infinite ease-in-out; }
 }
 
-.rise { animation: rise 0.25s ease-out; }
+/* Movement. Only opacity and transform, which the browser moves without laying the page out again.
+   What closes gets data-leaving from lib/motion.ts for 0.14s: keep the two times the same. */
+:root { --ease: cubic-bezier(0.16, 1, 0.3, 1); }
+.rise { animation: rise 0.25s var(--ease); }
+/* A dropdown grows from the button that opened it. */
+.pop { transform-origin: top left; animation: pop 0.18s var(--ease); }
+.pop-right { transform-origin: top right; }
+/* A window: from the middle on a computer, up from the bottom on a phone. */
+.window { --from: translateY(10px) scale(0.97); animation: window 0.24s var(--ease); }
+.drawer { --from: translateY(100%); animation: window 0.28s var(--ease); }
+.veil, dialog::backdrop { animation: fade 0.2s ease-out; }
+/* Parts that open in place. */
+.unfold, details[open] > :not(summary) { animation: unfold 0.2s var(--ease); }
+summary svg { transition: transform 0.2s var(--ease); }
+@media (max-width: 639px) { .window { --from: translateY(100%); animation-duration: 0.28s; } }
+
+[data-leaving] { pointer-events: none; }
+.pop[data-leaving] { animation: pop 0.14s ease-in reverse forwards; }
+.rise[data-leaving] { position: absolute; inset: auto 0 0; animation: rise 0.14s ease-in reverse forwards; }
+.window[data-leaving], [data-leaving] .drawer { animation: window 0.14s ease-in reverse forwards; }
+[data-leaving] .veil, dialog[data-leaving]::backdrop { animation: fade 0.14s ease-in reverse forwards; }
+/* The browser's own limit for a window, which it loses while closing. */
+.window[data-leaving] { max-height: calc(100% - 6px - 2em); }
+
 @keyframes rise { from { opacity: 0; transform: translateY(8px); } }
+@keyframes pop { from { opacity: 0; transform: translateY(-4px) scale(0.96); } }
+@keyframes window { from { opacity: 0; transform: var(--from); } }
+@keyframes fade { from { opacity: 0; } }
+@keyframes unfold { from { opacity: 0; transform: translateY(-6px); } }
+@keyframes gleam { from { transform: translateX(-100%); } to { transform: translateX(100%); } }
 
 /* A thin line across the top while anything loads. It waits a moment, so quick loads show nothing. */
 .busy { position: fixed; inset: 0 0 auto; z-index: 60; height: 3px; overflow: hidden; opacity: 0; animation: show 0.2s 0.25s forwards; }
@@ -92,7 +124,7 @@
 @keyframes show { to { opacity: 1; } }
 
 @media (prefers-reduced-motion: reduce) {
-  *, ::before, ::after { animation-duration: 0.01ms !important; animation-iteration-count: 1 !important; transition-duration: 0.01ms !important; }
+  *, ::before, ::after, ::backdrop { animation-duration: 0.01ms !important; animation-iteration-count: 1 !important; transition-duration: 0.01ms !important; }
 }
 
 /* On phones each table row becomes a small card. */
@@ -138,3 +170,11 @@
 .book-leaf::after { content: ''; position: absolute; inset: 0; pointer-events: none; background: linear-gradient(to right, rgb(0 0 0 / 0.2), rgb(0 0 0 / 0.06) 4%, transparent 12%); }
 .book-leaf.--left::after { background: linear-gradient(to left, rgb(0 0 0 / 0.2), rgb(0 0 0 / 0.06) 4%, transparent 12%); }
 .book-wait { display: flex; height: 100%; flex-direction: column; align-items: center; justify-content: center; gap: 0.75rem; padding: 1rem; text-align: center; color: var(--ink-2); }
+
+/* A payslip prints by itself: only what it is in, and what is in it. */
+@media print {
+  body:has(.paper) :not(:has(.paper), .paper, .paper *) { display: none !important; }
+  :has(.paper) { margin: 0 !important; padding: 0 !important; max-width: none !important; background: #fff !important; }
+  .paper { max-width: none !important; border: 0 !important; box-shadow: none !important; padding: 0 !important; }
+  .paper button { display: none !important; }
+}

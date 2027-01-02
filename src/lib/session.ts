@@ -8,6 +8,15 @@ import type { Me } from './types'
 
 const STALE = 5 * 60_000
 
+/** The browser tab carries the academy's name and logo, and the platform's own when nobody is signed in. */
+function dressTab(me: Me | null) {
+  document.title = me ? `${me.academy.name} · ${portalOf(me)}` : 'B Academia'
+  const icon = document.querySelector<HTMLLinkElement>('link[rel="icon"]')
+  if (!icon) return
+  icon.removeAttribute('type') // a logo may be a PNG, JPG, WEBP or SVG
+  icon.href = me?.academy.logo || '/favicon.svg'
+}
+
 async function fetchMe(): Promise<Me | null> {
   if (!getAccess() && !(await refreshAccess())) return null
   const me = await api.get<Me>('/me/')
@@ -15,6 +24,7 @@ async function fetchMe(): Promise<Me | null> {
   const root = document.documentElement.style
   root.setProperty('--brand', me.academy.primary_color)
   root.setProperty('--on-brand', textOn(me.academy.primary_color))
+  dressTab(me)
   return me
 }
 
@@ -37,6 +47,7 @@ export function loadSession(): Promise<void> {
 function forget() {
   setAccess(null)
   document.documentElement.removeAttribute('style')
+  dressTab(null)
   store.dispatch(sessionActions.loaded(null))
   // Once the screens that were showing it have closed.
   setTimeout(forgetAll)

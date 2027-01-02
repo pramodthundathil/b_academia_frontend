@@ -8,24 +8,14 @@ import { Badge, PageHead, Who } from '../../components/ui'
 import { api } from '../../lib/api'
 import { date } from '../../lib/format'
 import { useNew } from '../../lib/hooks'
-import { useApi } from '../../lib/query'
 import { useCan } from '../../lib/session'
-import type { Member, Page, Role } from '../../lib/types'
+import type { Member } from '../../lib/types'
 
-export type Kind = 'student' | 'trainer' | 'staff'
-export const pathOf = (kind: Kind) => (kind === 'staff' ? '/staff' : `/${kind}s`)
-const TITLES = { student: 'Students', trainer: 'Trainers', staff: 'Staff' }
-const NOTES = { student: 'Everyone learning at your academy.', trainer: 'The people who teach your courses.', staff: 'The people who run your academy.' }
-const PERSON = { student: 'student', trainer: 'trainer', staff: 'staff member' }
-
-/** Roles that can be given to staff. */
-export function useStaffRoles() {
-  const can = useCan()
-  const { data } = useApi<Page<Role>>(can('role.view') ? '/roles/?page_size=100' : null)
-  return data?.results
-    .filter((r) => !['student', 'trainer'].includes(r.base_type))
-    .map((r) => ({ value: r.id, label: r.name }))
-}
+export type Kind = 'student' | 'trainer'
+export const pathOf = (kind: Kind) => `/${kind}s`
+const TITLES = { student: 'Students', trainer: 'Trainers' }
+const NOTES = { student: 'Everyone learning at your academy.', trainer: 'The people who teach your courses.' }
+const PERSON = { student: 'student', trainer: 'trainer' }
 
 function PeoplePage({ kind }: { kind: Kind }) {
   const can = useCan()
@@ -67,7 +57,6 @@ function PeoplePage({ kind }: { kind: Kind }) {
             cell: (m) => <Who name={m.full_name} to={`${path}/${m.id}`} note={m.email} />,
           },
           { head: 'Phone', cell: (m) => m.phone ?? '–' },
-          ...(kind === 'staff' ? [{ head: 'Role', cell: (m: Member) => m.role }] : []),
           { head: 'Status', cell: (m) => <Badge value={m.status} /> },
           { head: 'Added', sort: 'added', cell: (m) => date(m.created_at) },
         ]}
@@ -80,13 +69,11 @@ function PeoplePage({ kind }: { kind: Kind }) {
 }
 
 function AddPerson({ kind, onClose }: { kind: Kind; onClose: () => void }) {
-  const roles = useStaffRoles()
   const fields: Field[] = [
     { name: 'full_name', label: 'Full name', required: true },
     { name: 'email', label: 'Email', type: 'email', required: true },
     { name: 'phone', label: 'Phone', type: 'tel', help: 'With country code, for example +919876543210.' },
   ]
-  if (kind === 'staff' && roles) fields.push({ name: 'role', label: 'Role', type: 'select', required: true, options: roles })
   return (
     <FormModal
       title={`Add ${PERSON[kind]}`}
@@ -127,4 +114,3 @@ function ImportStudents({ onClose }: { onClose: () => void }) {
 
 export const student = () => <PeoplePage key="student" kind="student" />
 export const trainer = () => <PeoplePage key="trainer" kind="trainer" />
-export const staff = () => <PeoplePage key="staff" kind="staff" />

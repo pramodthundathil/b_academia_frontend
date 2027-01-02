@@ -64,6 +64,15 @@ export function uploadCover(material: string, file: File) {
   return api.put(`/materials/${material}/cover/`, body)
 }
 
+/** Save what was chosen for the picture of a course: a new file, or empty to remove it. */
+export async function saveCourseImage(course: string, chosen: string | File, before = '') {
+  if (chosen instanceof File) {
+    const body = new FormData()
+    body.append('file', chosen)
+    await api.put(`/courses/${course}/image/`, body)
+  } else if (!chosen && before) await api.delete(`/courses/${course}/image/`)
+}
+
 /** Upload and save a live class recording directly to the live class and its topic. */
 export async function uploadLiveRecording(
   liveClassId: string,

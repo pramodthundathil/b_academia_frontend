@@ -4,10 +4,10 @@ import type { Field } from '../../components/Form'
 import { FormModal } from '../../components/Form'
 import { saved } from '../../components/toast'
 import { api } from '../../lib/api'
+import { courseChoice, subjectChoice } from '../../lib/choices'
 import { money } from '../../lib/format'
-import { useApi } from '../../lib/query'
 import { useMe } from '../../lib/session'
-import type { Course, Member, Option, Page, StudentPlan, Subject } from '../../lib/types'
+import type { Member, Option, StudentPlan } from '../../lib/types'
 
 export const paymentFields: Field[] = [
   {
@@ -31,6 +31,11 @@ const PAYMENT_MODES: Option[] = [
   { value: 'without_payment', label: 'Grant access without payment' },
 ]
 
+const planChoice = (p: StudentPlan) => ({
+  value: p.id,
+  label: `${p.name}${p.subject_title ? ` (${p.subject_title})` : ''} – ${Number(p.price) ? money(p.price) : 'Free'}`,
+})
+
 type Values = {
   student?: string
   course: string
@@ -45,11 +50,7 @@ type Values = {
 export function EnrollForm({ student, onClose }: { student?: Option; onClose: () => void }) {
   const navigate = useNavigate()
   const me = useMe()
-  const [course, setCourse] = useState('')
-  const { data } = useApi<Page<StudentPlan>>(course ? `/student-plans/?course=${course}&active=True&page_size=100` : null)
-  const { data: curriculum } = useApi<Subject[]>(course ? `/courses/${course}/curriculum/` : null)
-  const plans = data?.results ?? []
-  const subjects = curriculum ?? []
+  const [picked, setPicked] = useState<StudentPlan>()
   const defaultMode = me.academy.razorpay_configured ? 'razorpay' : ''
 
   return (
@@ -58,10 +59,8 @@ export function EnrollForm({ student, onClose }: { student?: Option; onClose: ()
       submit="Enrol"
       values={{ payment_mode: defaultMode, subject: '' } as Values}
       onClose={onClose}
-      onValues={(v) => setCourse(v.course ?? '')}
       fields={(v) => {
-        const availablePlans = v.subject ? plans.filter((p) => !p.subject || p.subject === v.subject) : plans
-        const plan = plans.find((p) => p.id === v.plan)
+        const plan = picked?.id === v.plan ? picked : undefined
         const fields: Field[] = []
         if (!student) {
           fields.push({
@@ -79,27 +78,30 @@ export function EnrollForm({ student, onClose }: { student?: Option; onClose: ()
           type: 'picker',
           required: true,
           source: '/courses/?status=published',
-          option: (c: Course) => ({ value: c.id, label: c.title }),
+          option: courseChoice,
+          clears: ['subject', 'plan'],
         })
-        if (course) {
-          if (subjects.length > 0 && !plan?.subject) {
+        if (v.course) {
+          if (!plan?.subject) {
             fields.push({
               name: 'subject',
               label: 'Subject',
-              type: 'select',
-              options: subjects.map((s) => ({ value: s.id, label: s.title })),
+              type: 'picker',
+              source: `/subjects/?course=${v.course}`,
+              option: subjectChoice,
+              none: 'Full course',
               help: 'Leave blank for full course, or pick a specific subject.',
             })
           }
           fields.push({
             name: 'plan',
             label: 'Fee plan',
-            type: 'select',
+            type: 'picker',
             required: true,
-            options: availablePlans.map((p) => ({
-              value: p.id,
-              label: `${p.name}${p.subject_title ? ` (${p.subject_title})` : ''} – ${Number(p.price) ? money(p.price) : 'Free'}`,
-            })),
+            source: `/student-plans/?course=${v.course}&active=True${v.subject ? `&covers=${v.subject}` : ''}`,
+            option: planChoice,
+            shown: plan && planChoice(plan).label,
+            onPick: setPicked,
           })
         }
         if (plan && Number(plan.price) > 0) {

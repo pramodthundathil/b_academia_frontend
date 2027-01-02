@@ -1,6 +1,7 @@
 import type { ReactNode } from 'react'
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { useLocation } from 'react-router'
+import { leaves } from '../lib/motion'
 import { Icon } from './icons'
 
 type Props = { label: ReactNode; name?: string; className?: string; right?: boolean; plain?: boolean; children: ReactNode }
@@ -11,6 +12,16 @@ export function Menu({ label, name, className = '', right, plain, children }: Pr
   const box = useRef<HTMLDivElement>(null)
   const { key } = useLocation()
   useEffect(() => setOpen(false), [key])
+  // Keep the panel on the screen, wherever its button is.
+  useLayoutEffect(() => {
+    const panel = open && box.current?.lastElementChild
+    if (!(panel instanceof HTMLElement)) return
+    const button = box.current!.getBoundingClientRect()
+    // A search box in the panel takes the keyboard first, which can have moved the page sideways.
+    const left = window.scrollX + (right ? button.right - panel.offsetWidth : button.left)
+    const most = document.documentElement.clientWidth - panel.offsetWidth - 12
+    panel.style.translate = `${Math.max(12, Math.min(left, most)) - left}px`
+  }, [open, right])
   useEffect(() => {
     if (!open) return
     const away = (e: Event) => !box.current?.contains(e.target as Node) && setOpen(false)
@@ -34,7 +45,7 @@ export function Menu({ label, name, className = '', right, plain, children }: Pr
         {label}
         {!plain && <Icon name="down" className={`size-4 transition ${open ? 'rotate-180' : ''}`} />}
       </button>
-      {open && <div className={`rise absolute z-40 mt-2 max-h-[70vh] w-64 overflow-y-auto rounded-card border border-line bg-white p-2 text-ink shadow-pop ${right ? 'right-0' : 'left-0'}`}>{children}</div>}
+      {open && <div ref={leaves} className={`pop absolute z-40 mt-2 max-h-[70vh] w-64 overflow-y-auto rounded-card border border-line bg-white p-2 text-ink shadow-pop ${right ? 'pop-right right-0' : 'left-0'}`}>{children}</div>}
     </div>
   )
 }

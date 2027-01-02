@@ -3,11 +3,11 @@ import { useBlocker } from 'react-router'
 import { act, toast } from '../../components/toast'
 import { Loaded, Modal, PageHead } from '../../components/ui'
 import { api, messageOf } from '../../lib/api'
-import { PAGES, picture, save } from '../../lib/certificate'
+import { draw, marksWords, PAGES, picture, save, type Words } from '../../lib/certificate'
 import { date } from '../../lib/format'
 import { useApi } from '../../lib/query'
 import { useMe } from '../../lib/session'
-import type { CertificateDesign, CertificateImage, CertificateItem, CertificateLayout, TextItem } from '../../lib/types'
+import type { CertificateDesign, CertificateImage, CertificateItem, CertificateLayout, PaperKind, PaperMarks, TextItem } from '../../lib/types'
 import { KINDS, type Kind, Pictures } from './Pictures'
 import { ItemSettings, PageSettings } from './Settings'
 import { Stage } from './Stage'
@@ -17,13 +17,35 @@ const GREY = '#5e5a72'
 
 const text = (more: Partial<TextItem>): TextItem => ({ type: 'text', x: 0, y: 0, w: 120, h: 12, text: 'New text', size: 18, font: 'inter', bold: false, italic: false, case: 'none', align: 'center', color: INK, ...more })
 
-/** The academy designs the certificate its students receive. */
-export default function DesignPage() {
-  const query = useApi<CertificateDesign>('/certificate-design/')
-  return <Loaded query={query}>{(design) => <Editor design={design} />}</Loaded>
+const KIND = {
+  certificate: { title: 'Certificate design', many: 'Every certificate', name: 'certificate', number: 'CERT' },
+  scorecard: { title: 'Score card design', many: 'Every score card', name: 'score card', number: 'SCORE' },
+}
+const score = (got: number, of: number, grade: string) => ({ marks: got, out_of: of, percent: (got * 100) / of, grade })
+const SAMPLE: PaperMarks = {
+  exams: [
+    { title: 'First exam', subjects: ['Subject one'], total_marks: 50, status: 'marked', passed: true, score: score(42, 50, 'A') },
+    { title: 'Second exam', subjects: ['Subject two'], total_marks: 100, status: 'marked', passed: true, score: score(73, 100, 'B') },
+    { title: 'Final exam', subjects: ['Subject one', 'Subject two'], total_marks: 100, status: 'submitted', passed: null, score: null },
+  ],
+  assignments: [{ title: 'Subject one', score: score(18, 20, 'A+') }],
+  totals: { exams: score(115, 150, 'B'), assignments: score(18, 20, 'A+'), all: { ...score(133, 170, 'B'), percent: 78.24 } },
+  progress: 85,
 }
 
-function Editor({ design }: { design: CertificateDesign }) {
+/** The academy designs the certificate its students receive. */
+export default function DesignPage() {
+  return <Designer kind="certificate" />
+}
+
+/** The same for the score card, which also has marks. */
+export function Designer({ kind }: { kind: PaperKind }) {
+  const query = useApi<CertificateDesign>(`/certificate-design/?kind=${kind}`)
+  return <Loaded query={query}>{(design) => <Editor kind={kind} design={design} />}</Loaded>
+}
+
+function Editor({ kind, design }: { kind: PaperKind; design: CertificateDesign }) {
+  const about = KIND[kind]
   const { academy } = useMe()
   const [layout, setLayout] = useState(design.layout)
   const [kept, setKept] = useState(design.layout)
@@ -34,16 +56,16 @@ function Editor({ design }: { design: CertificateDesign }) {
   const [busy, setBusy] = useState(false)
   const [across, down] = PAGES[layout.page]
   const unsaved = JSON.stringify(layout) !== JSON.stringify(kept)
-  const [words] = useState(() => {
+  const [words] = useState((): Words => {
     const today = new Date()
-    return { student: 'Student name', course: 'Course name', date: date(today.toISOString()), number: `CERT-${today.getFullYear()}-0000000000`, academy: academy.name }
+    return { student: 'Student name', course: 'Course name', date: date(today.toISOString()), number: `${about.number}-${today.getFullYear()}-0000000000`, academy: academy.name, ...(kind === 'scorecard' && marksWords(SAMPLE)) }
   })
 
   // Warn before losing work.
   const blocker = useBlocker(({ currentLocation: a, nextLocation: b }) => unsaved && a.pathname !== b.pathname)
   useEffect(() => {
     if (blocker.state !== 'blocked') return
-    if (window.confirm('Leave without saving your certificate design?')) blocker.proceed()
+    if (window.confirm('Leave without saving your design?')) blocker.proceed()
     else blocker.reset()
   }, [blocker])
   useEffect(() => {
@@ -108,17 +130,23 @@ function Editor({ design }: { design: CertificateDesign }) {
   const keep = async () => {
     setBusy(true)
     await act(async () => {
-      await api.put('/certificate-design/', layout)
+      await api.put(`/certificate-design/?kind=${kind}`, layout)
       setKept(layout)
-    }, 'Certificate design saved')
+    }, `${about.title} saved`)
     setBusy(false)
   }
-  const sample = () => save({ layout, images: links }, words, 'Sample certificate').catch((error) => toast(messageOf(error), true))
+  const sample = async () => {
+    try {
+      await save(await draw({ layout, images: links }, words), `Sample ${about.name}`)
+    } catch (error) {
+      toast(messageOf(error), true)
+    }
+  }
 
   const item = chosen === null ? undefined : layout.items[chosen]
   return (
     <>
-      <PageHead title="Certificate design" note="Every certificate you issue from now on looks like this. Ones already issued stay as they are.">
+      <PageHead title={about.title} note={`${about.many} you issue from now on looks like this. Ones already issued stay as they are.`}>
         <button type="button" className="btn-plain" onClick={sample}>
           Download sample
         </button>
@@ -143,6 +171,11 @@ function Editor({ design }: { design: CertificateDesign }) {
         <button type="button" className="btn-plain" onClick={() => add({ type: 'shape', x: (across - 80) / 2, y: down / 2, w: 80, h: 0.6, color: layout.border_color })}>
           Add line
         </button>
+        {kind === 'scorecard' && !layout.items.some((i) => i.type === 'table') && (
+          <button type="button" className="btn-plain" onClick={() => add({ type: 'table', x: 20, y: down * 0.3, w: across - 40, h: down * 0.45, size: 11, font: 'inter', color: INK, head_color: layout.border_color, columns: ['subject', 'marks', 'out_of', 'percent', 'grade', 'result'] })}>
+            Add table of marks
+          </button>
+        )}
         <button type="button" className="btn-plain sm:ml-auto" onClick={() => setStarting(true)}>
           Ready-made designs
         </button>
@@ -156,6 +189,7 @@ function Editor({ design }: { design: CertificateDesign }) {
           {item && chosen !== null ? (
             <ItemSettings
               key={chosen}
+              kind={kind}
               item={item}
               onChange={(more) => change(chosen, more)}
               onRemove={() => remove(chosen)}

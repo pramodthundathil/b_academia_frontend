@@ -1,4 +1,5 @@
 import { Outlet, useLocation, useParams, useSearchParams } from 'react-router'
+import { useArrival } from '../../lib/motion'
 import { CourseNav } from './CourseNav'
 
 const TAB: Record<string, string> = {
@@ -14,11 +15,15 @@ const TAB: Record<string, string> = {
 export default function CourseLayout() {
   const { id = '' } = useParams()
   const [params] = useSearchParams()
-  const part = useLocation().pathname.split('/')[3]
+  const { pathname } = useLocation()
+  const part = pathname.split('/')[3]
+  const page = useArrival<HTMLDivElement>(`${pathname}?${params.get('tab') ?? ''}`)
   return (
     <>
-      {id !== '-' && <CourseNav id={id} tab={TAB[part] ?? params.get('tab') ?? 'curriculum'} />}
-      <Outlet />
+      {id !== '-' && <CourseNav id={id} isHome={!part} tab={TAB[part] ?? params.get('tab') ?? 'curriculum'} />}
+      <div ref={page}>
+        <Outlet />
+      </div>
     </>
   )
 }

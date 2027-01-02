@@ -8,6 +8,8 @@ export type Me = {
   user: { full_name: string; email: string }
   role: { name: string; base_type: string }
   permissions: string[]
+  /** Has an HR record, so leave and payslips of their own. */
+  is_employee: boolean
   academy: {
     id: string
     name: string
@@ -59,8 +61,12 @@ export type Course = {
   access_months: number
   pass_percentage: number
   certificate_enabled: boolean
+  /** A link to its picture, or empty. */
+  image: string
   students: number
   created_at: string
+  /** Only in lists. */
+  trainer_names?: string[]
 }
 export type CourseDetail = Course & { trainers: Member[]; missing_to_publish: string[] }
 
@@ -111,7 +117,12 @@ export type Material = {
   cover: string
 }
 /** In a list across courses. */
-export type LibraryMaterial = Material & { course: string; course_id: string }
+export type LibraryMaterial = Material & { course: string; course_id: string; /** Empty when it is for the whole course. */ subject: string; subject_id: string | null }
+/** A subject to choose, in a list across courses. */
+export type SubjectRow = { id: string; title: string; course: string; course_id: string }
+/** A lesson or topic to choose. */
+export type LessonRow = { id: string; title: string; subject: string }
+export type TopicRow = LessonRow & { lesson: string }
 export type TopicDetail = Topic & { materials: Material[] }
 
 // --- a course as one student sees it
@@ -159,6 +170,7 @@ export type LearnCourse = CourseTree & {
   enrollment_id: string
   title: string
   description: string
+  image: string
   access_expires_at: string
   materials: Material[]
 }
@@ -172,7 +184,7 @@ export type ReadingUpdate = { seconds?: number; bookmarked?: boolean; complete?:
 export type SaveReading = (update: ReadingUpdate, closing?: boolean) => Promise<ReadingProgress>
 export type LearnMaterial = Material & { progress: Watched | null }
 export type LearnTopicDetail = Topic & { materials: LearnMaterial[] }
-export type MyCourse = Enrollment & { description: string; percent: number; last_active: string | null }
+export type MyCourse = Enrollment & { description: string; image: string; percent: number; last_active: string | null }
 export type Seen = {
   id: string
   title: string
@@ -187,6 +199,8 @@ export type Seen = {
   flagged: boolean
   last_seen_at: string
   completed_at: string | null
+  /** Only in a list over several courses. */
+  course?: string
 }
 export type StudentProgress = Count & {
   id: string
@@ -195,6 +209,60 @@ export type StudentProgress = Count & {
   percent: number
   last_active: string | null
   access_expires_at: string
+}
+/** The numbers on a student's page. A part is missing when this person may not see it. */
+export type StudentSummary = {
+  progress?: Count & { courses: number; percent: number; seconds: number; last_active: string | null }
+  exams?: { taken: number; marked: number; passed: number; to_mark: number; missed: number; average: number | null }
+  assignments?: { handed_in: number; marked: number; to_mark: number; returned: number; late: number }
+  attendance?: { held: number; present: number; left_early: number; missed: number; seconds: number }
+  /** The academy only, never trainers. */
+  fees?: { paid: string; payments: number; due: string; unpaid: number }
+}
+/** One course of one student; `id` is the enrolment. */
+export type StudentCourse = Count & {
+  id: string
+  course: string
+  /** Empty when the course was deleted. */
+  course_id: string | null
+  status: string
+  starts_at: string
+  access_expires_at: string
+  last_active: string | null
+  percent: number
+}
+export type StudentClass = {
+  id: string
+  title: string
+  course: string
+  course_id: string
+  subject: string
+  scheduled_at: string
+  status: LiveAttendanceStatus
+  joined_at: string | null
+  left_at: string | null
+  duration_seconds: number
+}
+/** The numbers on a trainer's page. A part is missing when this person may not see it. */
+export type TrainerSummary = {
+  courses?: { total: number; published: number }
+  files?: { total: number; videos: number }
+  classes?: { total: number; ended: number; live: number; upcoming: number; cancelled: number; seconds: number; average_attendance: number | null }
+  students?: { total: number; percent: number }
+  assignments?: { total: number; to_mark: number; marked_by_trainer: number }
+  exams?: { total: number; to_mark: number; requests: number; marked_by_trainer: number; average: number | null }
+}
+export type TrainerCourse = { id: string; title: string; status: string; students: number; percent: number; classes_held: number; to_mark: number }
+export type TrainerStudent = StudentCourse & { student: string; student_id: string; student_email: string }
+export type AuditEntry = {
+  id: string
+  /** For example "live_class.started". */
+  action: string
+  what: string
+  changes: { field: string; old: unknown; new: unknown }[]
+  reason: string
+  ip: string | null
+  created_at: string
 }
 export type StudentTree = CourseTree & { student: string; course: string; course_id: string }
 
@@ -250,6 +318,8 @@ export type Enrollment = {
   /** Empty when the course was deleted. */
   course_id: string | null
   course_deleted: boolean
+  /** Only in the academy's list. */
+  trainer_names?: string[]
   course_status: 'draft' | 'published' | 'archived' | null
   plan: string
   plan_price: string
@@ -343,6 +413,7 @@ export type Assignment = {
   lesson: string | null
   lesson_title: string
   course_id: string
+  course_title: string
   title: string
   instructions: string
   answer_type: 'both' | 'text' | 'file'
@@ -356,6 +427,9 @@ export type Assignment = {
 export type SubmissionRow = {
   id: string
   student: string
+  course: string
+  course_id: string
+  trainer_names: string[]
   assignment: string
   assignment_id: string
   max_marks: number
@@ -365,7 +439,6 @@ export type SubmissionRow = {
   marks: string | null
 }
 export type Submission = SubmissionRow & {
-  course_id: string
   instructions: string
   text: string
   files: WorkFile[]
@@ -387,6 +460,10 @@ export type ExamLesson = { id: string; title: string; subject: string; is_publis
 export type Exam = {
   id: string
   course: string
+  course_title: string
+  /** The first subject it covers. */
+  subject: string | null
+  subject_title: string
   lessons: ExamLesson[]
   title: string
   instructions: string
@@ -424,7 +501,9 @@ export type AttemptRow = {
   student: string
   exam: string
   exam_id: string
+  course: string
   course_id: string
+  trainer_names: string[]
   status: 'requested' | 'approved' | 'declined' | 'missed' | 'started' | 'submitted' | 'marked'
   wanted_at: string | null
   note: string
@@ -529,9 +608,28 @@ export type ScoreCard = ScoreCardRow &
     certificate_enabled: boolean
     /** Null until the academy issues it. */
     certificate: { number: string; issued_at: string } | null
+    papers: Record<PaperKind, PaperState>
   }
+/** What the academy designs, and issues to a student. */
+export type PaperKind = 'certificate' | 'scorecard'
+export type PaperState = {
+  held: { number: string; issued_at: string } | null
+  /** Waiting for an answer, or declined. */
+  request: { id: string; status: 'requested' | 'declined'; note: string; reply: string; created_at: string } | null
+}
+export type PaperRequest = { id: string; enrollment_id: string; student: string; course: string; trainer_names: string[]; kind: PaperKind; status: string; note: string; created_at: string }
+/** The marks on a score card, as they were on the day it was issued. */
+export type PaperMarks = {
+  exams: { title: string; subjects: string[]; total_marks: number; status: '' | 'started' | 'submitted' | 'marked'; passed: boolean | null; score: Score | null }[]
+  /** One for each subject. */
+  assignments: { title: string; score: Score | null }[]
+  totals: MyMarks['totals']
+  progress: number
+}
 export type CertificatePaper = {
   id: string
+  kind: PaperKind
+  marks: PaperMarks | null
   number: string
   student_name: string
   course_title: string
@@ -554,7 +652,10 @@ export type TextItem = Box & {
 }
 export type ImageItem = Box & { type: 'image'; image: string }
 export type ShapeItem = Box & { type: 'shape'; color: string }
-export type CertificateItem = TextItem | ImageItem | ShapeItem
+export type TableColumn = 'subject' | 'marks' | 'out_of' | 'percent' | 'grade' | 'result'
+/** The marks on a score card. */
+export type TableItem = Box & { type: 'table'; size: number; font: TextItem['font']; color: string; head_color: string; columns: TableColumn[] }
+export type CertificateItem = TextItem | ImageItem | ShapeItem | TableItem
 export type CertificateLayout = {
   page: 'landscape' | 'portrait'
   background: string
@@ -668,7 +769,7 @@ export type MyLiveClass = {
 }
 export type AppNotification = {
   id: string
-  kind: 'live_class' | 'general'
+  kind: 'live_class' | 'assignment' | 'exam' | 'payment' | 'certificate' | 'lead' | 'general'
   title: string
   body: string
   link: string
@@ -678,3 +779,150 @@ export type AppNotification = {
   created_at: string
 }
 export type NotificationPage = Page<AppNotification> & { unread_count: number }
+
+// --- CRM
+export type CallStatus = 'connected' | 'no_answer' | 'busy' | 'switched_off' | 'call_back' | 'wrong_number'
+export type StageKind = 'open' | 'won' | 'lost'
+/** `leads` is 0 for people who do not manage the CRM. */
+export type LeadStage = { id: string; name: string; kind: StageKind; leads: number }
+export type LeadAgent = { id: string; name: string; role: string }
+
+export type Lead = {
+  id: string
+  name: string
+  phone: string
+  email: string
+  source: string
+  course: string
+  course_id: string | null
+  stage: string
+  stage_id: string
+  stage_kind: StageKind
+  assigned_to: string
+  assigned_to_id: string | null
+  next_follow_up_at: string | null
+  /** False when only the day matters. */
+  follow_up_has_time: boolean
+  last_call_status: CallStatus | ''
+  last_call_at: string | null
+  lost_reason: string
+  student_id: string | null
+  created_at: string
+  closed_at: string | null
+  /** The latest WhatsApp message, either way. */
+  wa_last_at: string | null
+  wa_unread: boolean
+  /** Until then anything may be written on WhatsApp. Null: only a template. */
+  whatsapp_open_until: string | null
+  /** Only in the list of chats. */
+  last_message: string
+}
+
+/** The academy's own WhatsApp number. `setup` only for those who may change it. */
+export type WhatsApp = {
+  connected: boolean
+  number?: string
+  name?: string
+  problem?: string
+  setup?: {
+    waba_id: string
+    phone_number_id: string
+    assign_to: string | null
+    assign_to_name: string
+    callback_url: string
+    verify_token: string
+    templates_synced_at: string | null
+  }
+}
+
+export type WhatsAppTemplate = {
+  id: string
+  name: string
+  language: string
+  category: string
+  status: string
+  header: string
+  body: string
+  footer: string
+  variables: { where: 'header' | 'body'; name: string }[]
+  /** Why it cannot be sent from here, when that is so. */
+  blocked: string
+}
+
+export type WhatsAppMessage = {
+  id: string
+  is_ours: boolean
+  text: string
+  template_name: string
+  status: 'received' | 'queued' | 'sending' | 'sent' | 'delivered' | 'read' | 'failed'
+  error: string
+  by: string
+  created_at: string
+}
+
+export type LeadActivity = {
+  id: string
+  kind: 'created' | 'enquiry' | 'call' | 'note' | 'stage' | 'assigned' | 'follow_up' | 'converted'
+  text: string
+  direction: 'outgoing' | 'incoming' | ''
+  call_status: CallStatus | ''
+  duration_minutes: number | null
+  by: string
+  created_at: string
+}
+
+export type FollowUpStatus = 'planned' | 'done' | 'moved' | 'cancelled'
+type FollowUpTime = { status: FollowUpStatus; due_at: string; /** False when only the day matters. */ has_time: boolean; days_late: number }
+/** An entry in a lead's history, with the follow-up it planned and the one it ended. */
+export type LeadHistory = LeadActivity & { planned: FollowUpTime | null; ended: FollowUpTime | null }
+export type LeadFollowUp = FollowUpTime & {
+  id: string
+  planned_by: string
+  planned_at: string | null
+  note: string
+  /** What ended it: a call, a message, or a change. */
+  ended: LeadActivity | null
+}
+type InTouch = { calls: number; connected: number; follow_ups: number; late: number }
+export type LeadOverview = InTouch & { last_at: string | null; people: (InTouch & { name: string; last_at: string })[]; next: LeadFollowUp | null }
+
+export type LeadCall = LeadActivity & { lead: string; lead_id: string; phone: string }
+
+export type LeadIntegration = {
+  id: string
+  name: string
+  source: string
+  assign_to: string | null
+  assign_to_name: string
+  is_active: boolean
+  received: number
+  last_received_at: string | null
+  /** Empty for a Facebook Page. */
+  path: string
+  page_id: string
+  problem: string
+}
+
+export type CrmDashboard = {
+  numbers: Record<'open' | 'new_today' | 'unassigned' | 'overdue' | 'today' | 'calls_today' | 'joined_30_days', number>
+  stages: LeadStage[]
+  sources: { source: string; name: string; leads: number }[]
+}
+
+/** One line of the leaderboard. */
+export type Performer = LeadAgent & { rank: number; calls: number; connected: number; follow_ups: number; joined: number; lost: number; conversion: number | null }
+export type PerformanceStep = { start: string; calls: number; connected: number; joined: number }
+/** What was done between two days, by one person or by everyone. Rates are empty when there is nothing to divide. */
+export type Performance = {
+  from: string
+  to: string
+  numbers: Record<'calls' | 'connected' | 'minutes' | 'follow_ups' | 'late' | 'new_leads' | 'joined' | 'lost' | 'joined_with_nobody', number> & Record<'connected_percent' | 'conversion', number | null>
+  call_statuses: { status: CallStatus; name: string; calls: number }[]
+  unit: 'day' | 'week' | 'month'
+  trend: PerformanceStep[]
+}
+export type Ranking = 'joined' | 'conversion' | 'calls' | 'connected' | 'follow_ups'
+/** `ranks` is empty where nothing was done. */
+export type EmployeePerformance = Performance & LeadAgent & { stages: LeadStage[]; people: number; ranks: Record<Ranking, number | null> }
+/** A follow-up that was done, in a list of many leads. */
+export type FinishedFollowUp = LeadFollowUp & { lead: string; lead_id: string; phone: string }

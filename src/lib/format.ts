@@ -86,5 +86,15 @@ export function due(value: string): { text: string; late: boolean } {
   return { text: `Due ${days === 0 ? 'today' : days === 1 ? 'tomorrow' : days < 14 ? `in ${days} days` : day}, ${time}`, late: false }
 }
 
+/** The same for a day without a time, where the academy is: "Overdue since 22 Dec", "Due today". */
+export function dueOn(value: string, now = new Date()): { text: string; late: boolean } {
+  const day = (d: Date) => Date.parse(d.toLocaleDateString('en-CA', { timeZone }))
+  const at = new Date(value)
+  const days = Math.round((day(at) - day(now)) / 86_400_000)
+  const shown = at.toLocaleDateString('en-IN', { day: 'numeric', month: 'short', timeZone })
+  if (days < 0) return { text: `Overdue since ${shown}`, late: true }
+  return { text: `Due ${days === 0 ? 'today' : days === 1 ? 'tomorrow' : days < 14 ? `in ${days} days` : shown}`, late: false }
+}
+
 /** Marks the row or card of a class that is running now (green) or still to come (violet). */
 export const liveMark = (status: LiveClassStatus) => (status === 'live' ? 'live-now' : status === 'scheduled' ? 'live-soon' : '')

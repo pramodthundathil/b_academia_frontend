@@ -6,12 +6,14 @@ import { Picker } from '../../components/Picker'
 import { saved } from '../../components/toast'
 import { Badge, Modal, PageHead } from '../../components/ui'
 import { messageOf } from '../../lib/api'
+import { courseChoice } from '../../lib/choices'
 import { date, fileSize } from '../../lib/format'
 import { useNew } from '../../lib/hooks'
 import type { LibraryMaterial, Material } from '../../lib/types'
 import { uploadCover, uploadFile } from '../../lib/upload'
 import { TopicChoice } from '../courses/AddMaterials'
 import { MaterialTools } from '../courses/MaterialTools'
+import { PLACE, subjectGroup } from '../academics/shared'
 import { FILE_INPUT, PICTURES, STATUSES } from './options'
 import { MaterialName } from './parts'
 
@@ -23,9 +25,17 @@ export default function BooksPage() {
       <PageHead title="Books" note="PDFs that students read as a book." />
       <DataList<LibraryMaterial>
         url="/materials/"
-        fixed={{ view: 'pdf' }}
+        fixed={{ view: 'pdf', group: 'subject' }}
         search="Search books"
-        filters={[{ name: 'status', label: 'Status', options: STATUSES }]}
+        pickers={PLACE}
+        kpis={[
+          { show: '', label: 'All books', icon: 'book' },
+          { show: 'published', label: 'Published', icon: 'check', tone: 'ok' },
+          { show: 'draft', label: 'Draft', icon: 'pencil', tone: 'warn' },
+          { show: 'archived', label: 'Archived', icon: 'folder' },
+        ]}
+        filters={[{ name: 'show', label: 'Status', options: STATUSES }]}
+        groupBy={(m) => subjectGroup({ id: m.course_id, title: m.course }, m.subject_id ? { id: m.subject_id, title: m.subject } : null, 'Whole course')}
         action={
           <button type="button" className="btn-main" onClick={() => setOpen(true)}>
             <Icon name="upload" /> Upload book
@@ -105,9 +115,9 @@ function UploadBook({ onClose }: { onClose: () => void }) {
         <fieldset disabled={isBusy} className="space-y-4">
           <div>
             <label htmlFor="book-course" className="mb-1 block font-medium">Course</label>
-            <Picker id="book-course" source="/courses/" option={(c: { id: string; title: string }) => ({ value: c.id, label: c.title })} invalid={false} onChange={(id) => { setCourse(id); setTopic('') }} />
+            <Picker id="book-course" source="/courses/" option={courseChoice} value={course} disabled={isBusy} onChange={(id) => { setCourse(id); setTopic('') }} />
           </div>
-          {course && <TopicChoice courseId={course} value={topic} onChange={setTopic} disabled={isBusy} />}
+          {course && <TopicChoice key={course} courseId={course} value={topic} onChange={setTopic} disabled={isBusy} />}
           <label className="block">
             <span className="mb-1 block font-medium">PDF</span>
             <input type="file" accept=".pdf" className={FILE_INPUT} onChange={(e) => setFile(e.target.files?.[0])} />

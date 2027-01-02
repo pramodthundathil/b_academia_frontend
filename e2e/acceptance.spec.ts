@@ -133,6 +133,8 @@ test('all 23 acceptance checks', async ({ browser, request }) => {
     await press(teacher, /Schedule live class/)
     const form = teacher.getByRole('dialog')
     await expect(form.getByLabel(/Duration/)).toHaveValue('40')
+    await form.getByLabel('Lesson').click()
+    await form.getByRole('option').first().click()
     await form.getByLabel(/^Title/).fill(title)
     const answer = teacher.waitForResponse((r) => r.url().endsWith('/live-classes/') && r.request().method() === 'POST')
     await form.getByRole('button', { name: 'Schedule live class' }).click()

@@ -14,14 +14,14 @@ export function MaterialName({ material: m }: { material: Material }) {
   const [isOpen, setOpen] = useState(false)
   if (m.view !== 'pdf')
     return (
-      <a href={m.link} target="_blank" rel="noreferrer" className="link">
+      <a href={m.link} target="_blank" rel="noreferrer" className="link wrap-anywhere">
         {m.title}
       </a>
     )
   return (
     <span className="flex items-center gap-3">
       {m.cover && <img src={m.cover} alt="" loading="lazy" className="h-12 w-9 shrink-0 rounded object-cover shadow-card" />}
-      <button type="button" className="link min-w-0 text-left break-words" onClick={() => setOpen(true)}>
+      <button type="button" className="link min-w-0 text-left wrap-anywhere" onClick={() => setOpen(true)}>
         {m.title}
       </button>
       {isOpen && (

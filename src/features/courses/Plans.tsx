@@ -5,10 +5,10 @@ import { FormModal } from '../../components/Form'
 import { saved } from '../../components/toast'
 import { Badge } from '../../components/ui'
 import { api } from '../../lib/api'
+import { subjectChoice } from '../../lib/choices'
 import { money } from '../../lib/format'
-import { useApi } from '../../lib/query'
 import { useCan } from '../../lib/session'
-import type { StudentPlan, Subject } from '../../lib/types'
+import type { StudentPlan } from '../../lib/types'
 
 const TYPES = [
   { value: 'one_time', label: 'One time' },
@@ -22,9 +22,7 @@ const REPEATS = ['monthly', 'quarterly', 'yearly']
 export function Plans({ courseId }: { courseId: string }) {
   const canEdit = useCan()('plan.manage')
   const [edit, setEdit] = useState<StudentPlan | 'new' | null>(null)
-  const { data: subjects } = useApi<Subject[]>(`/courses/${courseId}/curriculum/`)
   const plan = edit === 'new' ? null : edit
-  const subjectOptions = (subjects ?? []).map((s) => ({ value: s.id, label: s.title }))
   return (
     <>
       {canEdit && (
@@ -67,9 +65,7 @@ export function Plans({ courseId }: { courseId: string }) {
             const type = (v.type ?? plan?.type ?? 'monthly') as string
             const fields: Field[] = [
               { name: 'name', label: 'Name', required: true },
-              ...(subjectOptions.length > 0
-                ? [{ name: 'subject', label: 'Subject', type: 'select' as const, options: subjectOptions, help: 'Leave blank to apply to the whole course.' }]
-                : []),
+              { name: 'subject', label: 'Subject', type: 'picker', source: `/subjects/?course=${courseId}`, option: subjectChoice, shown: plan?.subject_title, none: 'The whole course' },
               { name: 'type', label: 'How it is paid', type: 'select', required: true, options: TYPES },
             ]
             if (type !== 'free') fields.push({ name: 'price', label: 'Price', type: 'number', required: true, min: 0.01, step: '0.01' })

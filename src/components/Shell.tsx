@@ -1,16 +1,18 @@
-import { Suspense, useEffect, useState } from 'react'
+import { Suspense, useEffect, useId, useState } from 'react'
 import { Link, NavLink, Outlet, useLocation } from 'react-router'
+import { leaves, useArrival } from '../lib/motion'
 import { isBusy } from '../lib/query'
 import { portalOf, signOut, useCan, useMe } from '../lib/session'
 import { setSmallMenu, useStore } from '../lib/store'
 import { warm } from '../routes/screens'
-import { Avatar, Logo, Mark } from './Brand'
+import { AcademyLockup, AcademyMark, Avatar } from './Brand'
 import { Footer } from './Footer'
 import { Icon } from './icons'
 import { Menu } from './Menu'
 import { NotificationsMenu } from './NotificationsMenu'
 import type { Group, Item } from './nav'
-import { hasTopMenu, isHere, useBottom, useNav, useShortcuts } from './nav'
+import { hasTopMenu, isHere, useBottom, usePanel, useShortcuts } from './nav'
+import { PanelSwitch } from './Panels'
 import { SubNavPlace } from './SubNav'
 import { act } from './toast'
 import { Loading } from './ui'
@@ -24,36 +26,69 @@ function Busy() {
 
 /** The menu: down the side on a computer, in a drawer on a phone. */
 function SideNav({ groups, small }: { groups: Group[]; small?: boolean }) {
-  const { pathname } = useLocation()
   return (
     <nav aria-label="Main" className="space-y-5">
-      {groups.map((g) => (
-        <div key={g.label}>
-          {g.label && (small ? <hr className="mx-3 mb-4 border-line" /> : <p className="mb-1.5 px-3 text-xs font-medium text-ink-2">{g.label}</p>)}
-          <ul className="space-y-0.5">
-            {g.items.map((i) => {
-              const here = isHere(i, pathname)
-              return (
-                <li key={i.to}>
-                  <Link
-                    to={i.to}
-                    title={small ? i.label : undefined}
-                    aria-current={here ? 'page' : undefined}
-                    onPointerEnter={() => warm(i.to)}
-                    onFocus={() => warm(i.to)}
-                    className={`relative flex min-h-11 items-center gap-3 rounded-xl px-3 font-medium transition ${small ? 'justify-center' : ''} ${here ? 'bg-brand-soft text-ink' : 'text-ink-2 hover:bg-canvas hover:text-ink'}`}
-                  >
-                    {here && <span aria-hidden className="absolute inset-y-2 -left-3 w-1.5 bg-brand rounded-r-full" />}
-                    <Icon name={i.icon} className={`size-5 ${here ? 'text-brand' : ''}`} />
-                    <span className={small ? 'sr-only' : 'min-w-0 truncate'}>{i.label}</span>
-                  </Link>
-                </li>
-              )
-            })}
-          </ul>
-        </div>
-      ))}
+      {groups.map((g) =>
+        g.icon && !small ? (
+          <Fold key={g.label} group={g} />
+        ) : (
+          <div key={g.label}>
+            {g.label && (small ? <hr className="mx-3 mb-4 border-line" /> : <p className="mb-1.5 px-3 text-xs font-medium text-ink-2">{g.label}</p>)}
+            <SideLinks items={g.items} small={small} />
+          </div>
+        ),
+      )}
     </nav>
+  )
+}
+
+/** A group that opens and closes. Going to one of its pages opens it. */
+function Fold({ group: g }: { group: Group }) {
+  const { pathname } = useLocation()
+  const inside = g.items.some((i) => isHere(i, pathname))
+  const [open, setOpen] = useState(true)
+  const id = useId()
+  useEffect(() => {
+    if (inside) setOpen(true)
+  }, [inside, pathname])
+  return (
+    <div>
+      <button type="button" aria-expanded={open} aria-controls={id} className={`flex min-h-11 w-full items-center gap-3 rounded-xl px-3 text-left font-medium transition hover:bg-canvas hover:text-ink ${inside ? 'text-ink' : 'text-ink-2'}`} onClick={() => setOpen(!open)}>
+        <Icon name={g.icon!} className={`size-5 ${inside ? 'text-brand' : ''}`} />
+        <span className="min-w-0 flex-1 truncate">{g.label}</span>
+        <Icon name="down" className={`size-4 transition ${open ? 'rotate-180' : ''}`} />
+      </button>
+      <div id={id} hidden={!open} className="unfold mt-0.5 ml-5 border-l border-line pl-2">
+        <SideLinks items={g.items} />
+      </div>
+    </div>
+  )
+}
+
+function SideLinks({ items, small }: { items: Item[]; small?: boolean }) {
+  const { pathname } = useLocation()
+  return (
+    <ul className="space-y-0.5">
+      {items.map((i) => {
+        const here = isHere(i, pathname)
+        return (
+          <li key={i.to}>
+            <Link
+              to={i.to}
+              title={small ? i.label : undefined}
+              aria-current={here ? 'page' : undefined}
+              onPointerEnter={() => warm(i.to)}
+              onFocus={() => warm(i.to)}
+              className={`relative flex min-h-11 items-center gap-3 rounded-xl px-3 font-medium transition ${small ? 'justify-center' : ''} ${here ? 'bg-brand-soft text-ink' : 'text-ink-2 hover:bg-canvas hover:text-ink'}`}
+            >
+              {here && <span aria-hidden className="absolute inset-y-2 -left-3 w-1.5 rounded-r-full bg-brand" />}
+              <Icon name={i.icon} className={`size-5 ${here ? 'text-brand' : ''}`} />
+              <span className={small ? 'sr-only' : 'min-w-0 truncate'}>{i.label}</span>
+            </Link>
+          </li>
+        )
+      })}
+    </ul>
   )
 }
 
@@ -119,10 +154,11 @@ function BottomBar({ items, top, onMore }: { items: Item[]; top: boolean; onMore
 export function Shell() {
   const me = useMe()
   const can = useCan()
-  const groups = useNav()
-  const bottom = useBottom(groups)
-  const shortcuts = useShortcuts()
-  const top = hasTopMenu(me)
+  const panel = usePanel()
+  const { groups } = panel
+  const bottom = useBottom(panel)
+  const shortcuts = useShortcuts(panel)
+  const top = hasTopMenu(me, panel)
   const small = useStore((s) => s.ui.smallMenu)
   const [open, setOpen] = useState(false)
   const [place, setPlace] = useState<HTMLElement | null>(null)
@@ -140,7 +176,12 @@ export function Shell() {
 
   // Inside one course the page keeps its place; moving elsewhere shows the loading screen at once.
   const section = pathname.split('/').slice(0, 3).join('/')
-  const portal = portalOf(me)
+  const main = useArrival<HTMLElement>(section)
+  const portal = panel.id === 'academy' ? portalOf(me) : panel.label
+  useEffect(() => {
+    document.title = `${me.academy.name} · ${portal}`
+  }, [me.academy.name, portal])
+  const home = `${me.academy.name}, home`
   const days = me.academy.trial_days_left
   // Nothing to press by accident while taking an exam.
   const exam = pathname.includes('/attempts/') && pathname.startsWith('/learn/')
@@ -157,8 +198,8 @@ export function Shell() {
 
       {!top && (
         <aside className={`fixed inset-y-0 left-0 z-40 hidden flex-col border-r border-line bg-white transition-[width] duration-200 lg:flex ${small ? 'w-(--side-small)' : 'w-(--side)'}`}>
-          <Link to="/" aria-label="B Academia, home" className={`flex h-16 shrink-0 items-center px-5 ${small ? 'justify-center' : ''}`}>
-            {small ? <Mark /> : <Logo />}
+          <Link to={panel.home} aria-label={home} className={`flex h-16 shrink-0 items-center ${small ? 'justify-center px-3' : 'px-5'}`}>
+            {small ? <AcademyMark academy={me.academy} className="max-w-full" /> : <AcademyLockup academy={me.academy} note={portal} />}
           </Link>
           <div className="min-h-0 flex-1 overflow-y-auto px-3 py-3">
             <SideNav groups={groups} small={small} />
@@ -175,11 +216,11 @@ export function Shell() {
       {lesson ? (
         <header className="border-b border-line">
           <div className="mx-auto flex h-16 max-w-7xl items-center justify-between gap-5 px-4 text-base sm:px-6 lg:px-8">
-            <Link to={lesson} className="inline-flex min-h-11 items-center gap-2 font-medium hover:text-link">
+            <Link to={lesson} className="inline-flex min-h-11 shrink-0 items-center gap-2 font-medium hover:text-link">
               <Icon name="back" /> Back to course
             </Link>
-            <Link to="/" aria-label="B Academia, home">
-              <Logo />
+            <Link to={panel.home} aria-label={home} className="min-w-0">
+              <AcademyLockup academy={me.academy} />
             </Link>
           </div>
         </header>
@@ -187,24 +228,19 @@ export function Shell() {
         <div className="sticky top-0 z-30">
           <header className="relative z-20 border-b border-line bg-white/95 backdrop-blur">
             <div className="mx-auto flex h-16 max-w-7xl items-center gap-3 px-4 sm:px-6 lg:px-8">
-              <Link to="/" aria-label="B Academia, home" className={top ? '' : 'lg:hidden'}>
-                <Mark className={top ? 'size-9 lg:hidden' : 'size-9'} />
-                {top && <Logo className="hidden h-8 lg:block" />}
-              </Link>
-              <div className={`min-w-0 leading-tight ${top ? 'max-md:flex-1 md:max-xl:hidden lg:border-l lg:border-line lg:pl-4' : 'flex-1'}`}>
-                <div className="flex items-center gap-2.5">
-                  {me.academy.logo && (
-                    <img
-                      src={me.academy.logo}
-                      alt={`${me.academy.name} logo`}
-                      className="size-8 shrink-0 rounded object-contain"
-                    />
+              {/* Beside the full side menu, which already shows it, this is only space. */}
+              <div className={`flex min-w-0 items-center gap-3 ${top ? 'max-md:flex-1 lg:max-w-80' : 'flex-1'}`}>
+                <Link to={panel.home} aria-label={home} className={`inline-flex min-w-0 ${top || small ? '' : 'lg:hidden'}`}>
+                  {top && (
+                    <span className="hidden md:max-lg:block">
+                      <AcademyMark academy={me.academy} />
+                    </span>
                   )}
-                  <div className="min-w-0">
-                    <p className="truncate font-display font-semibold">{me.academy.name}</p>
-                    <p className="text-xs text-ink-2">{portal}</p>
-                  </div>
-                </div>
+                  <span className={`min-w-0 ${top ? 'md:max-lg:hidden' : ''}`}>
+                    <AcademyLockup academy={me.academy} note={portal} markClass={top ? '' : 'lg:hidden'} />
+                  </span>
+                </Link>
+                <PanelSwitch now={panel} />
               </div>
               {top && (
                 <div className="hidden flex-1 justify-center md:flex">
@@ -244,11 +280,11 @@ export function Shell() {
       )}
 
       {open && (
-        <div className="fixed inset-0 z-50 lg:hidden">
-          <button type="button" aria-label="Close menu" className="absolute inset-0 w-full bg-ink/45 backdrop-blur-xs" onClick={() => setOpen(false)} />
-          <div role="dialog" aria-modal aria-label="Menu" className="rise absolute inset-x-0 bottom-0 max-h-[85vh] overflow-y-auto rounded-t-card bg-white p-5 pb-8 shadow-pop">
+        <div ref={leaves} className="fixed inset-0 z-50 lg:hidden">
+          <button type="button" aria-label="Close menu" className="veil absolute inset-0 w-full bg-ink/45 backdrop-blur-xs" onClick={() => setOpen(false)} />
+          <div role="dialog" aria-modal aria-label="Menu" className="drawer absolute inset-x-0 bottom-0 max-h-[85vh] overflow-y-auto rounded-t-card bg-white p-5 pb-8 shadow-pop">
             <div className="mb-4 flex items-center justify-between">
-              <Logo />
+              <AcademyLockup academy={me.academy} note={portal} />
               <button type="button" autoFocus aria-label="Close menu" className="btn-icon" onClick={() => setOpen(false)}>
                 <Icon name="close" />
               </button>
@@ -290,7 +326,7 @@ export function Shell() {
         </p>
       )}
       <div className="flex flex-1 flex-col">
-        <main id="main" className="mx-auto w-full max-w-7xl flex-1 px-4 py-6 sm:px-6 lg:px-8 lg:py-8">
+        <main ref={main} id="main" className="mx-auto w-full max-w-7xl flex-1 px-4 py-6 sm:px-6 lg:px-8 lg:py-8">
           <SubNavPlace value={place}>
             <Suspense key={section} fallback={<Loading />}>
               <Outlet />

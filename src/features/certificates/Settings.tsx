@@ -1,8 +1,8 @@
 import type { ReactNode } from 'react'
 import { useEffect, useId, useMemo, useRef, useState } from 'react'
 import { BORDERS, type Border } from '../../lib/borders'
-import { CASES, FONTS, LINE, POINT, type Words } from '../../lib/certificate'
-import type { CertificateItem, CertificateLayout, TextItem } from '../../lib/types'
+import { CASES, COLUMNS, FONTS, LINE, POINT, type Words } from '../../lib/certificate'
+import type { CertificateItem, CertificateLayout, PaperKind, TableColumn, TableItem, TextItem } from '../../lib/types'
 import { Stage } from './Stage'
 
 const NO_LINKS = {}
@@ -10,6 +10,7 @@ const GOLD = '#c9a227'
 const fontNames = Object.fromEntries(Object.entries(FONTS).map(([key, f]) => [key, f.name])) as Record<TextItem['font'], string>
 const fontStyles = Object.fromEntries(Object.entries(FONTS).map(([key, f]) => [key, f.css]))
 const FILL_INS = { student: 'Student', course: 'Course', date: 'Date', number: 'Number', academy: 'Academy' }
+const MARKS_FILL_INS = { marks: 'Total marks', out_of: 'Out of', percentage: 'Percentage', grade: 'Grade', progress: 'Course progress' }
 
 function Row({ label, children }: { label: string; children: (id: string) => ReactNode }) {
   const id = useId()
@@ -80,7 +81,7 @@ export function PageSettings({ layout, words, onChange, onTurn }: PageProps) {
       <Borders layout={layout} words={words} onChange={onChange} />
       {layout.border !== 'none' && <ColourRow label="Border colour" value={layout.border_color} onChange={(border_color) => onChange({ border_color })} />}
       {BORDERS[layout.border].two && <ColourRow label="Second border colour" value={layout.border_accent ?? layout.border_color} onChange={(border_accent) => onChange({ border_accent })} />}
-      <p className="text-ink-2">Select anything on the certificate to change it.</p>
+      <p className="text-ink-2">Select anything on the page to change it.</p>
     </div>
   )
 }
@@ -119,6 +120,7 @@ function Borders({ layout, words, onChange }: { layout: CertificateLayout; words
 }
 
 type ItemProps = {
+  kind: PaperKind
   item: CertificateItem
   onChange: (more: Partial<CertificateItem>) => void
   onRemove: () => void
@@ -127,16 +129,17 @@ type ItemProps = {
   onDone: () => void
 }
 
-export function ItemSettings({ item, onChange, onRemove, onFront, onBack, onDone }: ItemProps) {
+export function ItemSettings({ kind, item, onChange, onRemove, onFront, onBack, onDone }: ItemProps) {
   return (
     <div className="space-y-4">
       <div className="flex items-center justify-between">
-        <h2 className="text-base">{{ text: 'Text', image: 'Picture', shape: 'Line or block' }[item.type]}</h2>
+        <h2 className="text-base">{{ text: 'Text', image: 'Picture', shape: 'Line or block', table: 'Table of marks' }[item.type]}</h2>
         <button type="button" className="link" onClick={onDone}>
           Page settings
         </button>
       </div>
-      {item.type === 'text' && <TextSettings item={item} onChange={onChange} />}
+      {item.type === 'text' && <TextSettings item={item} fills={kind === 'scorecard' ? { ...FILL_INS, ...MARKS_FILL_INS } : FILL_INS} onChange={onChange} />}
+      {item.type === 'table' && <TableSettings item={item} onChange={onChange} />}
       {item.type === 'shape' && <ColourRow label="Colour" value={item.color} onChange={(color) => onChange({ color })} />}
       <details>
         <summary className="cursor-pointer font-medium">Position and size (mm)</summary>
@@ -162,7 +165,38 @@ export function ItemSettings({ item, onChange, onRemove, onFront, onBack, onDone
   )
 }
 
-function TextSettings({ item, onChange }: { item: TextItem; onChange: (more: Partial<TextItem>) => void }) {
+function TableSettings({ item, onChange }: { item: TableItem; onChange: (more: Partial<TableItem>) => void }) {
+  return (
+    <>
+      <fieldset>
+        <legend className="mb-1 font-medium">Columns</legend>
+        <div className="grid grid-cols-2 gap-2">
+          {(Object.keys(COLUMNS) as TableColumn[]).map((key) => (
+            <label key={key} className="flex items-center gap-2">
+              <input
+                type="checkbox"
+                className="size-4 accent-violet"
+                checked={item.columns.includes(key)}
+                // Always in the same order, whichever is ticked first.
+                onChange={(e) => onChange({ columns: (Object.keys(COLUMNS) as TableColumn[]).filter((c) => (c === key ? e.target.checked : item.columns.includes(c))) })}
+              />
+              {key === 'percent' ? 'Percentage' : COLUMNS[key].name}
+            </label>
+          ))}
+        </div>
+      </fieldset>
+      <Choice label="Font" value={item.font} options={fontNames} fonts={fontStyles} onChange={(font) => onChange({ font })} />
+      <div className="grid grid-cols-2 gap-3">
+        <NumberRow label="Size" value={item.size} min={6} max={30} onChange={(size) => onChange({ size })} />
+        <ColourRow label="Letters" value={item.color} onChange={(color) => onChange({ color })} />
+        <ColourRow label="Heading" value={item.head_color} onChange={(head_color) => onChange({ head_color })} />
+      </div>
+      <p className="text-xs text-ink-2">Every exam is one row, and so are the assignments of each subject. Rows that do not fit go on a second page.</p>
+    </>
+  )
+}
+
+function TextSettings({ item, fills, onChange }: { item: TextItem; fills: Record<string, string>; onChange: (more: Partial<TextItem>) => void }) {
   const box = useRef<HTMLTextAreaElement>(null)
   // Where to put the cursor after a fill-in has been typed for the person.
   const cursor = useRef<number | null>(null)
@@ -184,7 +218,7 @@ function TextSettings({ item, onChange }: { item: TextItem; onChange: (more: Par
       <div>
         <p className="mb-1 text-xs text-ink-2">Add something filled in for each student:</p>
         <div className="flex flex-wrap gap-1.5">
-          {Object.entries(FILL_INS).map(([key, name]) => (
+          {Object.entries(fills).map(([key, name]) => (
             <button key={key} type="button" className="rounded-full bg-lilac px-3 py-1.5 text-xs font-medium text-link" onClick={() => insert(key)}>
               {name}
             </button>

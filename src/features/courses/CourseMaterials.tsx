@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { Link } from 'react-router'
 import { DataList } from '../../components/DataList'
 import { Icon } from '../../components/icons'
+import { KindTile, materialKind } from '../../components/Kind'
 import { Badge } from '../../components/ui'
 import { date, fileSize } from '../../lib/format'
 import { useCan } from '../../lib/session'
@@ -14,6 +15,9 @@ import { MaterialTools } from './MaterialTools'
 
 export const KINDS = { recording: 'Class recording', reference: 'Reference file', link: 'Link' }
 
+/** What a file is, in one line under its name. Only what is known. */
+const facts = (m: Material) => [KINDS[m.kind], m.page_count > 0 && `${m.page_count} ${m.page_count === 1 ? 'page' : 'pages'}`, m.size > 0 && fileSize(m.size)].filter(Boolean).join(' · ')
+
 /** Everything uploaded to a course. */
 export function CourseMaterials({ courseId }: { courseId: string }) {
   const can = useCan()
@@ -23,24 +27,30 @@ export function CourseMaterials({ courseId }: { courseId: string }) {
       <DataList<Material>
         url="/materials/"
         fixed={{ course: courseId }}
-        search="Search materials"
+        search="Search files"
         action={
           can('material.upload') && (
             <button type="button" className="btn-main" onClick={() => setOpen(true)}>
-              <Icon name="upload" /> Upload materials
+              <Icon name="upload" /> Upload
             </button>
           )
         }
         filters={[
-          { name: 'kind', label: 'Type', options: Object.entries(KINDS).map(([value, label]) => ({ value, label })) },
-          { name: 'status', label: 'Status', options: STATUSES },
+          { name: 'kind', label: 'Type', options: [{ value: 'recording', label: 'Recordings' }, { value: 'reference', label: 'Files' }, { value: 'link', label: 'Links' }] },
+          { name: 'status', label: 'Status', options: STATUSES, isMenu: true },
         ]}
         columns={[
           {
             head: 'Name',
             sort: 'title',
             cell: (m) => (
-              <MaterialName material={m} />
+              <div className="flex min-w-40 items-center gap-3">
+                <KindTile kind={materialKind(m)} />
+                <div className="min-w-0">
+                  <MaterialName material={m} />
+                  <p className="text-xs text-ink-2">{facts(m)}</p>
+                </div>
+              </div>
             ),
           },
           {
@@ -54,11 +64,8 @@ export function CourseMaterials({ courseId }: { courseId: string }) {
                 'Whole course'
               ),
           },
-          { head: 'Type', cell: (m) => KINDS[m.kind] },
           { head: 'Status', cell: (m) => <Badge value={m.status} /> },
-          { head: 'Pages', sort: 'pages', cell: (m) => m.page_count || '–' },
-          { head: 'Size', sort: 'size', cell: (m) => (m.size ? fileSize(m.size) : '–') },
-          { head: 'Added', sort: 'added', cell: (m) => `${date(m.created_at)}${m.by ? ` by ${m.by}` : ''}` },
+          { head: 'Added', sort: 'added', cell: (m) => <span className="whitespace-nowrap">{date(m.created_at)}</span> },
           ...(can('material.upload') ? [{ head: 'Actions', right: true, cell: (m: Material) => <MaterialTools material={m} /> }] : []),
         ]}
         empty="No recordings or reference files yet."

@@ -1,14 +1,16 @@
+import { Link } from 'react-router'
 import { DataList } from '../../components/DataList'
 import { Bar } from '../../components/Progress'
 import { Badge, Who } from '../../components/ui'
 import type { ScoreCardRow } from '../../lib/types'
 
-export function ScoreCardList({ courseId, empty }: { courseId?: string; empty: string }) {
+/** Of one course, of one student, or of everybody. */
+export function ScoreCardList({ courseId, studentId, empty }: { courseId?: string; studentId?: string; empty: string }) {
   return (
     <DataList<ScoreCardRow>
       url="/scorecards/"
-      fixed={courseId ? { course: courseId } : undefined}
-      search={courseId ? 'Search students' : 'Search student or course'}
+      fixed={courseId ? { course: courseId } : studentId ? { student: studentId } : undefined}
+      search={courseId ? 'Search students' : studentId ? 'Search courses' : 'Search student or course'}
       filters={[
         {
           name: 'certificate',
@@ -20,11 +22,20 @@ export function ScoreCardList({ courseId, empty }: { courseId?: string; empty: s
         },
       ]}
       columns={[
-        {
-          head: 'Student',
-          sort: 'student',
-          cell: (s) => <Who name={s.student} to={`/scorecards/${s.id}`} note={courseId ? s.student_email : s.course} />,
-        },
+        studentId
+          ? {
+              head: 'Course',
+              cell: (s) => (
+                <Link to={`/scorecards/${s.id}`} className="link">
+                  {s.course}
+                </Link>
+              ),
+            }
+          : {
+              head: 'Student',
+              sort: 'student',
+              cell: (s) => <Who name={s.student} to={`/scorecards/${s.id}`} note={courseId ? s.student_email : s.course} />,
+            },
         {
           head: 'Progress',
           cell: (s) => (

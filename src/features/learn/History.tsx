@@ -4,13 +4,14 @@ import { DataList } from '../../components/DataList'
 import { date, spent } from '../../lib/format'
 import type { Seen } from '../../lib/types'
 
-type Props = { url: string; to?: (topicId: string) => string; note?: (row: Seen) => ReactNode; empty: string }
+type Props = { url: string; search?: string; to?: (topicId: string) => string; note?: (row: Seen) => ReactNode; empty: string }
 
 /** What one student watched and opened, latest first. */
-export function History({ url, to, note, empty }: Props) {
+export function History({ url, search, to, note, empty }: Props) {
   return (
     <DataList<Seen>
       url={url}
+      search={search}
       columns={[
         {
           head: 'Name',
@@ -23,7 +24,7 @@ export function History({ url, to, note, empty }: Props) {
               ) : (
                 <span className="font-medium">{s.title}</span>
               )}
-              <p className="text-ink-2">{[s.subject, s.lesson, s.topic].filter(Boolean).join(', ')}</p>
+              <p className="text-ink-2">{[s.course, s.subject, s.lesson, s.topic].filter(Boolean).join(', ')}</p>
             </>
           ),
         },

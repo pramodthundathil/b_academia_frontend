@@ -1,0 +1,222 @@
+import { expect, test, type Page } from '@playwright/test'
+
+// The same academy as in hr.spec.ts, freshly made: HR_PASSWORD. Skipped without it.
+const password = process.env.HR_PASSWORD ?? ''
+const shots = process.env.HR_SHOTS
+
+test.skip(!password, 'HR_PASSWORD is not set')
+test.describe.configure({ mode: 'serial' })
+test.use({ actionTimeout: 8_000 })
+
+async function signIn(page: Page, name: string) {
+  page.on('pageerror', (e) => { throw e })
+  page.on('console', (m) => m.type() === 'error' && console.log(`${name}: ${m.text()}`))
+  await page.goto('/login')
+  await page.getByLabel(/email/i).fill(`${name}@example.com`)
+  await page.getByLabel(/password/i).first().fill(password)
+  await page.getByRole('button', { name: /sign in/i }).click()
+  await expect(page).not.toHaveURL(/login/)
+}
+const shot = async (page: Page, name: string) => {
+  if (!shots) return
+  await page.waitForTimeout(400)
+  await page.screenshot({ path: `${shots}/acc-${name}.png`, fullPage: true })
+}
+const dialog = (page: Page) => page.getByRole('dialog')
+const main = (page: Page) => page.getByRole('main')
+const press = (page: Page, name: string | RegExp) => main(page).getByRole('button', { name }).first().click()
+const send = (page: Page, name: string) => dialog(page).getByRole('button', { name, exact: true }).click()
+const said = (page: Page, words: string) => expect(page.getByRole('status').getByText(words)).toBeVisible()
+async function choose(page: Page, label: string, name: string) {
+  await dialog(page).getByLabel(label).click()
+  await dialog(page).getByLabel(label).fill(name)
+  await page.locator('[role=option]').filter({ hasText: name }).first().click()
+}
+const line = (page: Page, n: number) => page.getByRole('group', { name: `Line ${n}`, exact: true })
+/** Types a ledger and takes the first one found, with the keyboard only. */
+async function typeLedger(page: Page, name: string) {
+  await page.keyboard.type(name)
+  await expect(page.locator('[role=option]').filter({ hasText: name }).first()).toBeVisible()
+  await page.keyboard.press('Enter')
+}
+
+test('a trainer claims an expense', async ({ page }) => {
+  await signIn(page, 'meera')
+  await page.goto('/my-hr/expenses')
+  await press(page, 'Claim an expense')
+  await choose(page, 'Kind of expense', 'Travel')
+  await dialog(page).getByLabel('What for').fill('Bus to the exam centre')
+  await dialog(page).getByLabel('Spent on').fill('2026-12-15')
+  await dialog(page).getByLabel('Amount').fill('450')
+  await send(page, 'Send claim')
+  await expect(page.getByText('Bus to the exam centre')).toBeVisible()
+  // The books are not theirs.
+  for (const path of ['', '/payments', '/vouchers', '/ledgers', '/reports', '/audit', '/settings']) {
+    await page.goto(`/accounts${path}`)
+    await expect(page.getByText(/not allowed|do not have|permission/i).first()).toBeVisible()
+  }
+})
+
+test('HR approves the claim, and Accounts approves and pays it', async ({ page }) => {
+  await signIn(page, 'admin')
+  await page.goto('/hr/expenses')
+  await press(page, 'Approve: Meera Nair')
+  await send(page, 'Approve')
+  await expect(page.getByText(/^With Accounts: waiting for/)).toBeVisible()
+  await shot(page, 'hr-claim')
+  await page.goto('/accounts')
+  await shot(page, 'dashboard-waiting')
+  await page.goto('/accounts/payments')
+  await expect(page.getByRole('button', { name: /^Mark as paid/ })).toHaveCount(0)
+  await shot(page, 'payments')
+  await press(page, 'Approve: Meera Nair')
+  await send(page, 'Approve')
+  await press(page, 'Mark as paid: Meera Nair')
+  await dialog(page).getByLabel('How').selectOption('upi')
+  await choose(page, 'Paid from', 'Bank')
+  await dialog(page).getByLabel(/^Reference/).fill('UTR12345')
+  await shot(page, 'pay')
+  await send(page, 'Mark as paid')
+  await said(page, 'Payment recorded')
+  await expect(page.getByText(/UTR12345/)).toBeVisible()
+})
+
+test('a voucher is typed with the keyboard, approved, and reversed', async ({ page }) => {
+  await signIn(page, 'admin')
+  await page.goto('/accounts/vouchers')
+  await page.getByRole('link', { name: 'New voucher' }).click()
+  await page.getByLabel('What it is for').fill('Office rent for December')
+  await page.getByLabel('Ledger of line 1').focus()
+  await typeLedger(page, 'Rent')
+  await page.keyboard.press('Tab')
+  await expect(line(page, 1).getByLabel(/^Debit/i)).toBeFocused()
+  await page.keyboard.type('15000')
+  await page.keyboard.press('Enter')
+  await expect(page.getByLabel('Ledger of line 2')).toBeFocused()
+  await expect(line(page, 2).getByLabel(/^Credit/i)).toHaveValue(/^15000/)
+  // Not equal yet: it is refused before it is sent.
+  await line(page, 2).getByLabel(/^Credit/i).fill('14000')
+  await page.getByLabel('Ledger of line 2').focus()
+  await typeLedger(page, 'Bank')
+  await press(page, 'Send for approval')
+  await expect(page.getByRole('alert')).toBeVisible()
+  await shot(page, 'voucher-form')
+  await line(page, 2).getByLabel(/^Credit/i).fill('15000')
+  await press(page, 'Send for approval')
+  await expect(page.getByRole('heading', { level: 1, name: /Payment voucher/ })).toBeVisible()
+  await shot(page, 'voucher-waiting')
+  await press(page, 'Approve')
+  await send(page, 'Approve')
+  await expect(page.getByRole('heading', { level: 1, name: /PAY\/\d{4}-\d\d\/000\d/ })).toBeVisible()
+  await shot(page, 'voucher')
+  await page.emulateMedia({ media: 'print' })
+  await shot(page, 'voucher-print')
+  await page.emulateMedia({ media: 'screen' })
+  await press(page, 'Reverse')
+  await dialog(page).getByLabel('Reason').fill('The wrong month')
+  await send(page, 'Reverse')
+  await said(page, 'Voucher reversed')
+  await press(page, 'Make a corrected one')
+  await expect(page.getByLabel('What it is for')).toHaveValue('Office rent for December')
+  await press(page, 'Save as draft')
+  await expect(page.getByText(/This takes the place of/)).toBeVisible()
+})
+
+test('ledgers, opening balances, reports and locks', async ({ page }) => {
+  await signIn(page, 'admin')
+  await page.goto('/accounts/ledgers')
+  await press(page, 'Add ledger')
+  await dialog(page).getByLabel('Code').fill('1115')
+  await dialog(page).getByLabel('Name').fill('Federal Bank 4421')
+  await choose(page, 'Group', 'Bank')
+  await dialog(page).getByLabel(/^Holds money/).selectOption('bank')
+  await send(page, 'Save')
+  await said(page, 'Ledger saved')
+  await shot(page, 'ledgers')
+  await page.goto('/accounts/ledgers?tab=groups')
+  await expect(page.getByRole('button', { name: 'Add group' })).toBeVisible()
+  await shot(page, 'groups')
+
+  await page.goto('/accounts/settings?tab=openings')
+  await page.getByRole('group', { name: 'Federal Bank 4421' }).getByLabel(/debit/i).fill('50000')
+  await expect(page.getByText(/They differ by/)).toBeVisible()
+  await press(page, 'Save opening balances')
+  await said(page, 'Opening balances saved')
+  await shot(page, 'openings')
+
+  await page.goto('/accounts')
+  await expect(page.getByText('Last twelve months')).toBeVisible()
+  await shot(page, 'dashboard')
+  for (const report of ['Trial balance', 'Profit and loss', 'Balance sheet']) {
+    await page.goto('/accounts/reports')
+    await page.getByRole('navigation', { name: 'Reports' }).getByRole('link', { name: report }).click()
+    await expect(page.getByText('Salaries, claims')).toHaveCount(0)
+    await expect(page.getByText(/₹/).first()).toBeVisible()
+    await shot(page, report.toLowerCase().replaceAll(' ', '-'))
+  }
+  await page.emulateMedia({ media: 'print' })
+  await shot(page, 'balance-sheet-print')
+  await page.emulateMedia({ media: 'screen' })
+  const file = page.waitForEvent('download')
+  await press(page, 'Download for Excel')
+  expect((await file).suggestedFilename()).toMatch(/\.csv$/)
+
+  await page.goto('/accounts/ledgers')
+  await page.getByLabel(/Search name/).fill('Federal')
+  await page.getByRole('link', { name: 'Federal Bank 4421' }).click()
+  await expect(page.getByText('₹50,000.00').first()).toBeVisible()
+  await shot(page, 'ledger')
+  await page.goto('/accounts/day-book')
+  await expect(page.getByText('Office rent for December').first()).toBeVisible()
+  await shot(page, 'day-book')
+
+  await page.goto('/accounts/settings?tab=years')
+  await press(page, 'Lock days')
+  await dialog(page).getByLabel('Until and including').fill('2026-11-30')
+  await send(page, 'Lock')
+  await said(page, 'Days locked')
+  await shot(page, 'years')
+  await page.goto('/accounts/vouchers/new')
+  await page.getByLabel('Date').fill('2026-11-10')
+  await page.getByLabel('What it is for').fill('Too late')
+  for (const [n, name] of [[1, 'Rent'], [2, 'Bank']] as const) {
+    await page.getByLabel(`Ledger of line ${n}`).focus()
+    await typeLedger(page, name)
+    await expect(page.getByLabel(`Ledger of line ${n}`)).toHaveAttribute('aria-expanded', 'false')
+  }
+  await line(page, 1).getByLabel(/^Debit/i).fill('10')
+  await line(page, 2).getByLabel(/^Credit/i).fill('10')
+  await press(page, 'Send for approval')
+  await expect(page.getByRole('alert')).toContainText(/lock/i)
+  await page.goto('/accounts/audit')
+  await expect(page.getByRole('row').nth(1)).toBeVisible()
+  await shot(page, 'audit')
+})
+
+test('who approves is set by role, and the steps are followed', async ({ page }) => {
+  await signIn(page, 'admin')
+  await page.goto('/accounts/settings?tab=approvals')
+  await expect(page.getByRole('button', { name: /who approves/i }).first()).toBeVisible()
+  await shot(page, 'approval-rules')
+  await page.getByRole('button', { name: /who approves/i }).first().click()
+  await dialog(page).getByRole('button', { name: /Add a step/ }).click()
+  await dialog(page).getByLabel('Who').selectOption('role')
+  await dialog(page).getByRole('combobox', { name: 'Role' }).fill('Academy')
+  await page.locator('[role=option]').filter({ hasText: 'Academy Admin' }).first().click()
+  await shot(page, 'approval-step')
+  await dialog(page).getByRole('button', { name: /^Save/ }).click()
+  await said(page, 'Approval steps saved')
+})
+
+test('every page fits a phone', async ({ page }) => {
+  await page.setViewportSize({ width: 375, height: 800 })
+  await signIn(page, 'admin')
+  for (const path of ['', '/payments', '/approvals', '/vouchers', '/vouchers/new', '/day-book', '/ledgers', '/ledgers?tab=groups', '/reports', '/reports?tab=profit-and-loss', '/reports?tab=balance-sheet', '/audit', '/settings', '/settings?tab=approvals', '/settings?tab=openings', '/settings?tab=years']) {
+    await page.goto(`/accounts${path}`)
+    await expect(page.getByRole('heading', { level: 1 })).toBeVisible()
+    await page.waitForTimeout(300)
+    const wide = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)
+    expect(wide, path).toBeLessThanOrEqual(0)
+    await shot(page, `phone${path.replaceAll(/[/?=]/g, '-')}`)
+  }
+})

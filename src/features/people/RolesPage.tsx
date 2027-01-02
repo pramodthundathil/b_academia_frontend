@@ -100,12 +100,12 @@ function RoleEditor({ role, onClose }: { role: Role | null; onClose: () => void 
       <div className="max-h-[45vh] space-y-4 overflow-y-auto rounded-lg border border-line p-4">
         {groups.map((g) => (
           <fieldset key={g.module}>
-            <legend className="mb-1 font-medium">{label(g.module)}</legend>
+            <legend className="mb-1 font-medium">{['crm', 'hr'].includes(g.module) ? g.module.toUpperCase() : label(g.module)}</legend>
             <div className="grid gap-1 sm:grid-cols-2">
               {g.permissions.map((p) => (
                 <label key={p} className={`flex items-center gap-2 ${can(p) ? '' : 'opacity-50'}`}>
                   <input type="checkbox" className="size-4 accent-violet" disabled={!can(p)} checked={chosen.has(p)} onChange={() => toggle(p)} />
-                  {label(p.replace('.', ': '))}
+                  {label(p.replace('.', ': ')).replace(/^(Crm|Hr)\b/, (w) => w.toUpperCase())}
                 </label>
               ))}
             </div>

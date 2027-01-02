@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { Link, useNavigate, useParams, useSearchParams } from 'react-router'
+import { Link, useLocation, useNavigate, useParams, useSearchParams } from 'react-router'
 import { DataList } from '../../components/DataList'
 import type { Field } from '../../components/Form'
 import { Form, FormModal } from '../../components/Form'
@@ -7,42 +7,40 @@ import { RichText } from '../../components/RichText'
 import { saved } from '../../components/toast'
 import { Badge, Crumb, Loaded, PageHead } from '../../components/ui'
 import { api } from '../../lib/api'
+import { lessonChoice, subjectChoice } from '../../lib/choices'
 import { marks, when } from '../../lib/format'
 import { useApi } from '../../lib/query'
 import { useCan } from '../../lib/session'
-import type { Assignment, Subject, SubmissionRow } from '../../lib/types'
+import type { Assignment, SubmissionRow } from '../../lib/types'
 
 /** Make or edit an assignment, and see who has handed it in. */
 export default function AssignmentPage() {
   const { id = '', assignmentId = '' } = useParams()
   const [params] = useSearchParams()
   const isNew = assignmentId === 'new'
-  const subjects = useApi<Subject[]>(`/courses/${id}/curriculum/`)
   const query = useApi<Assignment>(isNew ? null : `/assignments/${assignmentId}/`)
-  const back = `/courses/${id}?tab=assignments`
+  const from = (useLocation().state as { from?: string } | null)?.from
+  const back = from ?? `/courses/${id}?tab=assignments`
   return (
     <div className="mx-auto max-w-4xl">
       <Crumb to={back}>All assignments</Crumb>
-      <Loaded query={subjects}>
-        {(list) =>
-          isNew ? (
-            <>
-              <PageHead title="Add assignment" />
-              <Edit courseId={id} subjects={list} start={{ subject: params.get('subject') ?? '', lesson: params.get('lesson') ?? '' }} />
-            </>
-          ) : (
-            <Loaded query={query}>{(a) => <Existing courseId={id} assignment={a} subjects={list} back={back} />}</Loaded>
-          )
-        }
-      </Loaded>
+      {isNew ? (
+        <>
+          <PageHead title="Add assignment" />
+          <Edit courseId={id} start={{ subject: params.get('subject') ?? '', lesson: params.get('lesson') ?? '' }} />
+        </>
+      ) : (
+        <Loaded query={query}>{(a) => <Existing courseId={id} assignment={a} back={back} />}</Loaded>
+      )}
     </div>
   )
 }
 
-function Existing({ courseId, assignment: a, subjects, back }: { courseId: string; assignment: Assignment; subjects: Subject[]; back: string }) {
+function Existing({ courseId, assignment: a, back }: { courseId: string; assignment: Assignment; back: string }) {
   const can = useCan()
   const navigate = useNavigate()
   const [deleting, setDeleting] = useState(false)
+  const [params] = useSearchParams()
   return (
     <>
       <PageHead title={a.title} note={[a.subject_title, a.lesson_title].filter(Boolean).join(', ')}>
@@ -53,10 +51,10 @@ function Existing({ courseId, assignment: a, subjects, back }: { courseId: strin
         )}
       </PageHead>
       {can('assignment.update') ? (
-        <details className="card mb-6" open={a.handed_in === 0}>
+        <details className="card mb-6" open={a.handed_in === 0 || params.has('edit')}>
           <summary className="cursor-pointer font-medium">Assignment details</summary>
           <div className="mt-4">
-            <Edit key={a.id} courseId={courseId} subjects={subjects} assignment={a} start={{ subject: a.subject, lesson: a.lesson ?? '' }} />
+            <Edit key={a.id} courseId={courseId} assignment={a} start={{ subject: a.subject, lesson: a.lesson ?? '' }} />
           </div>
         </details>
       ) : (
@@ -117,15 +115,16 @@ function Existing({ courseId, assignment: a, subjects, back }: { courseId: strin
 
 type Values = { subject: string; lesson: string }
 
-function Edit({ courseId, subjects, assignment, start }: { courseId: string; subjects: Subject[]; assignment?: Assignment; start: Values }) {
+function Edit({ courseId, assignment, start }: { courseId: string; assignment?: Assignment; start: Values }) {
   const navigate = useNavigate()
+  const { state } = useLocation()
   const fields = ({ subject }: Values): Field[] => {
-    const lessons = subjects.find((s) => s.id === (assignment?.subject ?? subject))?.lessons ?? []
+    const within = assignment?.subject ?? subject
     return [
-      ...(assignment ? [] : [{ name: 'subject', label: 'Subject', type: 'select' as const, required: true, options: subjects.map((s) => ({ value: s.id, label: s.title })), help: 'Students can open the assignment any time while they study this subject.' }]),
+      ...(assignment ? [] : [{ name: 'subject', label: 'Subject', type: 'picker' as const, required: true, source: `/subjects/?course=${courseId}`, option: subjectChoice, clears: ['lesson'], help: 'Students can open the assignment any time while they study this subject.' }]),
       { name: 'title', label: 'Title', required: true },
       { name: 'instructions', label: 'Instructions', type: 'rich' },
-      ...(lessons.length ? [{ name: 'lesson', label: 'About this lesson', type: 'select' as const, options: lessons.map((l) => ({ value: l.id, label: l.title })), help: 'Only a label. The assignment does not wait for the lesson.' }] : []),
+      ...(within ? [{ name: 'lesson', label: 'About this lesson', type: 'picker' as const, source: `/lessons/?subject=${within}`, option: lessonChoice, shown: assignment?.lesson_title, none: 'No lesson', help: 'Only a label. The assignment does not wait for the lesson.' }] : []),
       {
         name: 'answer_type',
         label: 'Students hand in',
@@ -156,7 +155,7 @@ function Edit({ courseId, subjects, assignment, start }: { courseId: string; sub
             await saved('Saved')
           } else {
             const made = await api.post<Assignment>('/assignments/', body)
-            navigate(`/courses/${courseId}/assignments/${made.id}`, { replace: true })
+            navigate(`/courses/${courseId}/assignments/${made.id}`, { replace: true, state })
             await saved('Assignment added')
           }
         }}

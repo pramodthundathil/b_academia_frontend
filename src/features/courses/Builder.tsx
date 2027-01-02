@@ -3,10 +3,11 @@ import { Link, useSearchParams } from 'react-router'
 import type { Field } from '../../components/Form'
 import { Form, FormModal } from '../../components/Form'
 import { classKind, KindLabel } from '../../components/Kind'
+import type { IconName } from '../../components/icons'
 import { Icon } from '../../components/icons'
 import { act, saved } from '../../components/toast'
 import { RichText } from '../../components/RichText'
-import { Badge, Empty, Loaded } from '../../components/ui'
+import { Badge, Empty, Loaded, Tile } from '../../components/ui'
 import { api } from '../../lib/api'
 import { liveMark, when } from '../../lib/format'
 import { useApi } from '../../lib/query'
@@ -31,6 +32,9 @@ const FIELDS: Record<Level, Field[]> = {
   lesson: [title, description, shown],
   topic: [title, description, { name: 'duration_minutes', label: 'Length in minutes', type: 'number', min: 0, required: true, help: 'Use 0 to leave it out.' }, shown, { name: 'is_required', label: 'Needed to complete the lesson', type: 'checkbox' }],
 }
+
+const count = (n: number, word: string) => (n ? `${n} ${word}${n === 1 ? '' : 's'}` : `No ${word}s yet`)
+const contents = (t: Topic) => [t.recordings && count(t.recordings, 'video'), t.references && count(t.references, 'file')].filter(Boolean).join(', ') || 'Nothing uploaded yet'
 
 export const nodeLink = (courseId: string, level: Level, id: string) => `/courses/${courseId}?tab=curriculum&node=${level}:${id}`
 
@@ -57,62 +61,92 @@ export function Builder({ courseId }: { courseId: string }) {
   const node = params.get('node') ?? ''
   const choose = (level?: Level, id?: string) => setParams({ tab: 'curriculum', ...(id && { node: `${level}:${id}` }) })
 
-  const row = (level: Level, item: Subject | Lesson | Topic, note = '') => {
+  // One lesson is open at first. The rest open when asked, or when something inside them is chosen.
+  const [open, setOpen] = useState<string[] | null>(null)
+  const [shownNode, setShownNode] = useState('')
+  const [first] = query.data ?? []
+  const place = query.data ? find(query.data, node) : null
+  const unfolded = open ?? [first?.id, first?.lessons[0]?.id].filter((id) => id !== undefined)
+  if (place && node !== shownNode) {
+    setShownNode(node)
+    setOpen([...(open ?? []), place.subject.id, ...(place.lesson ? [place.lesson.id] : [])])
+  }
+  const fold = (id: string) => setOpen(unfolded.includes(id) ? unfolded.filter((o) => o !== id) : [...unfolded, id])
+
+  const row = (level: Level, item: Subject | Lesson | Topic, number: number, note: string) => {
     const active = node === `${level}:${item.id}`
+    const isOpen = unfolded.includes(item.id)
     return (
-      <Link to={nodeLink(courseId, level, item.id)} aria-current={active ? 'true' : undefined} className={`flex min-h-9 items-center gap-2 rounded-lg px-2 py-1 hover:bg-canvas aria-[current=true]:bg-lilac ${level === 'topic' ? '' : 'font-medium'} ${item.is_published ? '' : 'text-ink-2'}`}>
-        <span className="min-w-0 flex-1 break-words">{item.title}</span>
-        <span className="text-xs font-normal text-ink-2">{item.is_published ? note : 'Hidden'}</span>
-      </Link>
+      <div className={`flex items-center rounded-lg ${active ? 'bg-lilac' : 'hover:bg-canvas'}`}>
+        {level === 'topic' ? (
+          <Icon name="file" className="mx-2 size-4 shrink-0 text-ink-2" />
+        ) : (
+          <button type="button" aria-expanded={isOpen} aria-label={`${isOpen ? 'Close' : 'Open'} ${item.title}`} className="flex size-9 shrink-0 items-center justify-center text-ink-2 hover:text-link" onClick={() => fold(item.id)}>
+            <Icon name="down" className={`size-4 transition ${isOpen ? '' : '-rotate-90'}`} />
+          </button>
+        )}
+        <Link to={nodeLink(courseId, level, item.id)} aria-current={active ? 'true' : undefined} className="flex min-h-11 min-w-0 flex-1 items-center gap-2 py-1.5 pr-2">
+          <span className="min-w-0 flex-1">
+            {level !== 'topic' && <span className="block text-[11px] text-ink-2">{NAME[level]} {number}</span>}
+            <span className={`block break-words ${level === 'topic' ? '' : 'font-medium'}`}>{item.title}</span>
+            <span className="block text-xs text-ink-2">{note}</span>
+          </span>
+          {!item.is_published && <span title="Students cannot see this" className="flex shrink-0 items-center gap-1 rounded-full bg-neutral-bg px-2 py-0.5 text-xs text-neutral"><Icon name="hide" className="size-3.5" /> Hidden</span>}
+        </Link>
+      </div>
     )
   }
   const add = (level: Level, parent: string) =>
     can(`${level}.create`) && (
-      <button type="button" className="link min-h-9 px-2" onClick={() => setAdding({ level, parent })}>
-        + Add {level}
+      <button type="button" className="link flex min-h-10 items-center gap-1.5 px-2" onClick={() => setAdding({ level, parent })}>
+        <Icon name="plus" className="size-4" /> Add {level}
       </button>
     )
 
   return (
     <Loaded query={query}>
       {(subjects) => {
-        const place = find(subjects, node)
         return (
           <div className="grid items-start gap-6 lg:grid-cols-[20rem_minmax(0,1fr)]">
             <nav aria-label="Curriculum" className={`card p-3 lg:sticky lg:top-32 lg:max-h-[calc(100vh-9rem)] lg:overflow-y-auto ${place ? 'max-lg:hidden' : ''}`}>
-              {subjects.length === 0 && <Empty>Nothing yet. Add a subject, then lessons, then topics.</Empty>}
+              <h2 className="px-2 pt-1 text-base">Course content</h2>
+              <p className="px-2 pb-2 text-xs text-ink-2">{subjects.length ? 'Open any part to change it.' : 'Nothing yet. Start with a subject.'}</p>
               <ul className="space-y-3">
-                {subjects.map((s) => (
+                {subjects.map((s, i) => (
                   <li key={s.id}>
-                    {row('subject', s)}
-                    <ul className="ml-3 border-l border-line pl-2">
-                      {s.lessons.map((l) => (
-                        <li key={l.id}>
-                          {row('lesson', l)}
-                          <ul className="ml-3 border-l border-line pl-2">
-                            {l.topics.map((t) => (
-                              <li key={t.id}>{row('topic', t, String(t.recordings + t.references || ''))}</li>
-                            ))}
-                            <li>{add('topic', l.id)}</li>
-                          </ul>
-                        </li>
-                      ))}
-                      <li>{add('lesson', s.id)}</li>
-                    </ul>
+                    {row('subject', s, i + 1, count(s.lessons.length, 'lesson'))}
+                    {unfolded.includes(s.id) && (
+                      <ul className="unfold ml-4 border-l border-line pl-2">
+                        {s.lessons.map((l, j) => (
+                          <li key={l.id}>
+                            {row('lesson', l, j + 1, count(l.topics.length, 'topic'))}
+                            {unfolded.includes(l.id) && (
+                              <ul className="unfold ml-4 border-l border-line pl-2">
+                                {l.topics.map((t, k) => (
+                                  <li key={t.id}>{row('topic', t, k + 1, contents(t))}</li>
+                                ))}
+                                <li>{add('topic', l.id)}</li>
+                              </ul>
+                            )}
+                          </li>
+                        ))}
+                        <li>{add('lesson', s.id)}</li>
+                      </ul>
+                    )}
                   </li>
                 ))}
               </ul>
               {can('subject.create') && (
-                <button type="button" className="btn-plain mt-3 w-full" onClick={() => setAdding({ level: 'subject', parent: courseId })}>
-                  Add subject
+                <button type="button" className={`${subjects.length ? 'btn-plain' : 'btn-main'} mt-3 w-full`} onClick={() => setAdding({ level: 'subject', parent: courseId })}>
+                  <Icon name="plus" /> Add subject
                 </button>
               )}
             </nav>
             <div className={`min-w-0 ${place ? '' : 'max-lg:hidden'}`}>
               <button type="button" className="link mb-3 inline-flex items-center lg:hidden" onClick={() => choose()}>
-                <Icon name="back" className="size-4" /> Whole curriculum
+                <Icon name="back" className="size-4" /> All course content
               </button>
-              {place ? <Editor key={place.item.id} courseId={courseId} place={place} onDeleted={() => choose()} /> : <div className="card"><Empty icon="layers">Choose a subject, lesson or topic on the left to edit it.</Empty></div>}
+              {place ? <Editor key={`${place.level}${place.item.id}`} courseId={courseId} place={place} onAdd={(level) => setAdding({ level, parent: place.item.id })} onDeleted={() => choose()} /> : <Guide />}
             </div>
             {adding && (
               <FormModal<{ title: string }>
@@ -135,25 +169,61 @@ export function Builder({ courseId }: { courseId: string }) {
   )
 }
 
-function Editor({ courseId, place, onDeleted }: { courseId: string; place: Place; onDeleted: () => void }) {
+/** Shown until something is chosen: how a course is put together. */
+function Guide() {
+  const parts: [IconName, string, string][] = [
+    ['layers', 'Subject', 'A main part of the course, such as Python basics.'],
+    ['book', 'Lesson', 'A step inside a subject, made up of topics.'],
+    ['file', 'Topic', 'One page inside a lesson. Videos and files go here.'],
+  ]
+  return (
+    <section className="card">
+      <h2 className="text-lg">How a course is built</h2>
+      <p className="text-ink-2">Choose any part on the left to open it, or add a new one.</p>
+      <ol className="mt-5 space-y-5">
+        {parts.map(([icon, name, text]) => (
+          <li key={name} className="flex items-center gap-4">
+            <Tile icon={icon} />
+            <div>
+              <h3 className="text-base">{name}</h3>
+              <p className="text-ink-2">{text}</p>
+            </div>
+          </li>
+        ))}
+      </ol>
+    </section>
+  )
+}
+
+function Editor({ courseId, place, onAdd, onDeleted }: { courseId: string; place: Place; onAdd: (level: Level) => void; onDeleted: () => void }) {
   const { level, item, index, total, path, subject, lesson } = place
   const can = useCan()
   const [deleting, setDeleting] = useState(false)
+  const [editing, setEditing] = useState(false)
   const url = `/${level}s/${item.id}/`
   const canEdit = can(`${level}.update`)
   return (
     <div className="space-y-6">
       <section className="card">
-        <header className="mb-4 flex flex-wrap items-start justify-between gap-3">
+        <header className="flex flex-wrap items-start justify-between gap-3">
           <div className="min-w-0">
             <p className="text-xs text-ink-2">{[...path, NAME[level]].join(' / ')}</p>
-            <h2 className="text-lg break-words">{item.title}</h2>
+            <h2 className="text-xl break-words">{item.title}</h2>
+            <p className={`mt-1 flex items-center gap-1.5 text-xs font-medium ${item.is_published ? 'text-ok' : 'text-ink-2'}`}>
+              <Icon name={item.is_published ? 'eye' : 'hide'} className="size-4" /> {item.is_published ? 'Shown to students' : 'Hidden from students'}
+            </p>
           </div>
-          <span className="flex flex-wrap gap-2">
+          <span className="flex flex-wrap items-center gap-2">
+            {canEdit && !editing && (
+              <button type="button" className="btn-plain" onClick={() => setEditing(true)}>
+                <Icon name="pencil" /> Edit {level}
+              </button>
+            )}
             {canEdit &&
+              total > 1 &&
               (['up', 'down'] as const).map((direction) => (
-                <button key={direction} type="button" className="btn-plain" disabled={direction === 'up' ? index === 0 : index === total - 1} onClick={() => act(() => api.post(`${url}move/`, { direction }), 'Order changed')}>
-                  Move {direction}
+                <button key={direction} type="button" aria-label={`Move ${direction}`} title={`Move ${direction}`} className="btn-plain px-2.5" disabled={direction === 'up' ? index === 0 : index === total - 1} onClick={() => act(() => api.post(`${url}move/`, { direction }), 'Order changed')}>
+                  <Icon name="down" className={direction === 'up' ? 'size-5 rotate-180' : 'size-5'} />
                 </button>
               ))}
             {can(`${level}.delete`) && (
@@ -163,20 +233,29 @@ function Editor({ courseId, place, onDeleted }: { courseId: string; place: Place
             )}
           </span>
         </header>
-        {canEdit ? (
-          <Form
-            fields={FIELDS[level]}
-            values={item}
-            submit="Save"
-            onSubmit={async (data) => {
-              await api.patch(url, data)
-              await saved('Saved')
-            }}
-          />
-        ) : (
-          item.description ? <RichText html={item.description} /> : <p className="text-ink-2">No description.</p>
-        )}
+        <div className="mt-4 border-t border-line pt-4">
+          {editing ? (
+            <Form
+              fields={FIELDS[level]}
+              values={item}
+              submit="Save"
+              onCancel={() => setEditing(false)}
+              onSubmit={async (data) => {
+                await api.patch(url, data)
+                setEditing(false)
+                await saved('Saved')
+              }}
+            />
+          ) : item.description ? (
+            <RichText html={item.description} />
+          ) : (
+            <p className="text-ink-2">No description yet.</p>
+          )}
+        </div>
       </section>
+      {level === 'subject' && <Inside courseId={courseId} level="lesson" items={subject.lessons} onAdd={onAdd} />}
+      {level === 'lesson' && <Inside courseId={courseId} level="topic" items={lesson!.topics} onAdd={onAdd} />}
+      {level === 'topic' && <TopicMaterials courseId={courseId} topic={item} />}
       {(level === 'topic' || level === 'lesson') && (
         <NodeLiveClasses
           courseId={courseId}
@@ -184,7 +263,6 @@ function Editor({ courseId, place, onDeleted }: { courseId: string; place: Place
           topic={level === 'topic' ? (item as Topic) : undefined}
         />
       )}
-      {level === 'topic' && <TopicMaterials courseId={courseId} topic={item} />}
       <WorkPanel courseId={courseId} subject={subject} lesson={lesson} />
       {deleting && (
         <FormModal
@@ -207,6 +285,41 @@ function Editor({ courseId, place, onDeleted }: { courseId: string; place: Place
   )
 }
 
+/** The lessons of a subject, or the topics of a lesson. */
+function Inside({ courseId, level, items, onAdd }: { courseId: string; level: 'lesson' | 'topic'; items: (Lesson | Topic)[]; onAdd: (level: Level) => void }) {
+  const can = useCan()
+  return (
+    <section className="card">
+      <header className="flex flex-wrap items-center justify-between gap-3">
+        <h2 className="text-lg">{NAME[level]}s</h2>
+        {can(`${level}.create`) && (
+          <button type="button" className="btn-main" onClick={() => onAdd(level)}>
+            <Icon name="plus" /> Add {level}
+          </button>
+        )}
+      </header>
+      {items.length === 0 ? (
+        <p className="mt-2 text-ink-2">{level === 'lesson' ? 'No lessons yet. Add the first one, then put topics in it.' : 'No topics yet. Add the first one, then upload its videos and files.'}</p>
+      ) : (
+        <ol className="mt-2 divide-y divide-line">
+          {items.map((item, n) => (
+            <li key={item.id}>
+              <Link to={nodeLink(courseId, level, item.id)} className="flex min-h-14 items-center gap-3 rounded-lg px-2 py-2 hover:bg-canvas">
+                <span className="w-5 shrink-0 text-center text-ink-2">{n + 1}</span>
+                <span className="min-w-0 flex-1">
+                  <span className="block font-medium break-words">{item.title}</span>
+                  <span className="block text-xs text-ink-2">{[!item.is_published && 'Hidden', 'topics' in item ? count(item.topics.length, 'topic') : contents(item)].filter(Boolean).join(' · ')}</span>
+                </span>
+                <Icon name="next" className="size-4 shrink-0 text-ink-2" />
+              </Link>
+            </li>
+          ))}
+        </ol>
+      )}
+    </section>
+  )
+}
+
 function TopicMaterials({ courseId, topic }: { courseId: string; topic: { id: string; title: string } }) {
   const query = useApi<TopicDetail>(`/topics/${topic.id}/`)
   const can = useCan()
@@ -214,10 +327,10 @@ function TopicMaterials({ courseId, topic }: { courseId: string; topic: { id: st
   return (
     <section className="card">
       <header className="flex flex-wrap items-center justify-between gap-3">
-        <h2 className="text-lg">Videos and materials</h2>
+        <h2 className="text-lg">Videos and files</h2>
         {can('material.upload') && (
           <button type="button" className="btn-main" onClick={() => setOpen(true)}>
-            Upload
+            <Icon name="upload" /> Upload
           </button>
         )}
       </header>

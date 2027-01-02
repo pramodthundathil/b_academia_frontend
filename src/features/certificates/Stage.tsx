@@ -8,16 +8,16 @@ type Props = {
   links: Record<string, string>
   words: Words
   chosen?: number | null
-  /** Leave out to only show the certificate. */
+  /** Leave out to only show the page. */
   onChoose?: (index: number | null) => void
   onChange?: (index: number, more: Partial<CertificateItem>) => void
   onRemove?: (index: number) => void
 }
 
 const round = (n: number) => Math.round(n * 10) / 10
-const nameOf = (i: CertificateItem) => (i.type === 'text' ? `Text: ${i.text || 'empty'}` : i.type === 'image' ? 'Picture' : 'Line')
+const nameOf = (i: CertificateItem) => (i.type === 'text' ? `Text: ${i.text || 'empty'}` : i.type === 'image' ? 'Picture' : i.type === 'table' ? 'Table of marks' : 'Line')
 
-/** The certificate as it will print, with a box over each part to move it by. */
+/** The page as it will print, with a box over each part to move it by. */
 export function Stage({ layout, links, words, chosen, onChoose, onChange, onRemove }: Props) {
   const canvas = useRef<HTMLCanvasElement>(null)
   const page = useRef<HTMLDivElement>(null)
@@ -98,7 +98,7 @@ export function Stage({ layout, links, words, chosen, onChoose, onChange, onRemo
 
   return (
     <div ref={page} className="relative overflow-hidden border border-line bg-white shadow-sm" style={{ aspectRatio: `${across} / ${down}` }} onPointerDown={() => onChoose?.(null)}>
-      <canvas ref={canvas} width={across * scale} height={down * scale} className="block size-full" {...(onChoose ? { role: 'img', 'aria-label': 'Certificate preview' } : { 'aria-hidden': true })} />
+      <canvas ref={canvas} width={across * scale} height={down * scale} className="block size-full" {...(onChoose ? { role: 'img', 'aria-label': 'Page preview' } : { 'aria-hidden': true })} />
       {onChoose &&
         layout.items.map((item, i) => (
           <div

@@ -7,6 +7,8 @@ import type { Material } from '../../lib/types'
 import { STATUSES } from '../books/options'
 import { BookFiles } from '../books/parts'
 
+const videoChoice = (v: Material) => ({ value: v.id, label: v.title })
+
 /** Edit and delete, for whoever uploaded it or may delete any material. */
 export function MaterialTools({ material: m, videos = [] }: { material: Material; videos?: Material[] }) {
   const can = useCan()
@@ -15,7 +17,7 @@ export function MaterialTools({ material: m, videos = [] }: { material: Material
   const url = `/materials/${m.id}/`
   const close = () => setOpen(null)
   return (
-    <span className="inline-flex gap-4">
+    <span className="inline-flex flex-wrap justify-end gap-x-4 gap-y-1">
       <button type="button" className="link" aria-label={`Edit ${m.title}`} onClick={() => setOpen('edit')}>
         Edit
       </button>
@@ -38,7 +40,7 @@ export function MaterialTools({ material: m, videos = [] }: { material: Material
             { name: 'description', label: 'Description', type: 'textarea' },
             ...(m.kind !== 'recording' ? [{ name: 'status', label: 'Status', type: 'select' as const, required: true, options: STATUSES, help: 'Students see only what is published.' }] : []),
             ...(m.kind !== 'recording' && videos.length
-              ? [{ name: 'related_video', label: 'Goes with this video', type: 'select' as const, options: videos.map((v) => ({ value: v.id, label: v.title })) }]
+              ? [{ name: 'related_video', label: 'Goes with this video', type: 'picker' as const, source: `/materials/?topic=${m.topic_id}&kind=recording`, option: videoChoice, shown: videos.find((v) => v.id === m.related_video)?.title, none: 'No video' }]
               : []),
             ...(m.topic_id
               ? [{ name: 'is_required', label: m.kind === 'recording' ? 'Students must watch this to complete the topic' : 'Students must open this to complete the topic', type: 'checkbox' as const }]

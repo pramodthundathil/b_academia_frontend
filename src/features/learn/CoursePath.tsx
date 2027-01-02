@@ -5,18 +5,20 @@ import { Description } from '../../components/Description'
 import { Icon } from '../../components/icons'
 import type { Kind } from '../../components/Kind'
 import { classKind, KindLabel, KindTile } from '../../components/Kind'
+import { StateMark } from '../../components/Progress'
 import { Badge } from '../../components/ui'
 import { contents, liveMark, money, spent } from '../../lib/format'
 import { useApi } from '../../lib/query'
-import type { LearnSubject, LearnTopic, MyAssignmentRow, MyExam, Page } from '../../lib/types'
+import type { LearnLesson, LearnSubject, LearnTopic, MyAssignmentRow, MyExam, Page } from '../../lib/types'
 import { classAction, classNote, useOpenClasses } from './openClasses'
 import { StudentPayButton } from './StudentPayButton'
 import { AssignmentChip, assignmentNote, ExamChip, examNext } from './work'
 
-type Props = { courseId: string; subject: LearnSubject; number: number; open: boolean; current: boolean; onToggle: () => void; nextId?: string; /** Came here by a link to this subject. */ jump: boolean }
+type Props = { courseId: string; subject: LearnSubject; number: number; /** The subjects and lessons that are open. */ open: string[]; current: boolean; onToggle: (id: string) => void; nextId?: string; /** Came here by a link to this subject. */ jump: boolean }
 
 /** One subject of the course path. Opening it shows its lessons, live classes, assignments and exams in order. */
-export function PathSubject({ courseId, subject: s, number, open, current, onToggle, nextId, jump }: Props) {
+export function PathSubject({ courseId, subject: s, number, open: unfolded, current, onToggle, nextId, jump }: Props) {
+  const open = unfolded.includes(s.id)
   const box = useRef<HTMLLIElement>(null)
   useEffect(() => {
     if (!jump) return
@@ -33,24 +35,24 @@ export function PathSubject({ courseId, subject: s, number, open, current, onTog
   return (
     <li ref={box} className="scroll-mt-20 border-t border-line last:border-b">
       <h3>
-        <button type="button" aria-expanded={open} onClick={onToggle} className="flex w-full items-center gap-4 py-5 text-left">
+        <button type="button" aria-expanded={open} onClick={() => onToggle(s.id)} className="group flex w-full items-center gap-4 py-5 text-left">
           <span className={`flex size-9 shrink-0 items-center justify-center rounded-full font-semibold ${done ? 'bg-ok-bg text-ok' : locked ? 'bg-neutral-bg text-ink-2' : current ? 'bg-link text-white' : 'bg-lilac text-link-deep'}`}>
             {done ? <Icon name="check" /> : locked ? <Icon name="lock" className="size-[18px]" /> : number}
           </span>
           <span className="min-w-0 flex-1">
-            <span className="block text-lg leading-snug break-words">{s.title}</span>
+            <span className="block text-lg leading-snug break-words group-hover:text-link">{s.title}</span>
             <span className="block font-sans text-[15px] font-normal text-ink-2">{note}</span>
           </span>
           <Icon name="down" className={`size-6 text-ink-2 transition-transform ${open ? 'rotate-180' : ''}`} />
         </button>
       </h3>
       {open && (
-        <div className="pb-6">
+        <div className="unfold pb-6">
           <Description html text={s.description} title={s.title} className="mb-4 max-w-[65ch] text-ink-2 sm:pl-13" />
           {locked ? (
             <div className="sm:pl-13">{s.subject_access_id && <StudentPayButton subjectAccessId={s.subject_access_id} amount={s.amount} />}</div>
           ) : (
-            <Items courseId={courseId} subject={s} nextId={nextId} />
+            <Items courseId={courseId} subject={s} nextId={nextId} open={unfolded} onToggle={onToggle} />
           )}
         </div>
       )}
@@ -58,8 +60,8 @@ export function PathSubject({ courseId, subject: s, number, open, current, onTog
   )
 }
 
-/** A card for each lesson, with the classes running now first, then one for assignments and one for exams. */
-function Items({ courseId, subject: s, nextId }: { courseId: string; subject: LearnSubject; nextId?: string }) {
+/** A card for each lesson that opens to its topics, with the classes running now first, then one for assignments and one for exams. */
+function Items({ courseId, subject: s, nextId, open, onToggle }: { courseId: string; subject: LearnSubject; nextId?: string; open: string[]; onToggle: (id: string) => void }) {
   const base = `/learn/${courseId}`
   // At most 100 of each can exist in a course.
   const assignments = useApi<Page<MyAssignmentRow>>(`/learn/courses/${courseId}/assignments/?subject=${s.id}&page_size=100`)
@@ -72,10 +74,10 @@ function Items({ courseId, subject: s, nextId }: { courseId: string; subject: Le
   return (
     <div className="space-y-4">
       {s.lessons.map((l, i) => {
-        if (l.state === 'locked') return <Group key={l.id} kind="lesson" label={`Lesson ${i + 1}`} title={l.title} side={<><Icon name="lock" className="size-4" /> Opens after {l.locked_by}</>} />
+        if (l.state === 'locked') return <LessonCard key={l.id} number={i + 1} lesson={l} />
         const here = live.filter((lc) => lc.lesson === l.id)
         return (
-          <Group key={l.id} kind="lesson" label={`Lesson ${i + 1}`} title={l.title} side={l.topics.length > 0 && `${l.topics.filter((t) => t.state === 'completed').length} of ${l.topics.length} done`}>
+          <LessonCard key={l.id} number={i + 1} lesson={l} open={open.includes(l.id)} onToggle={() => onToggle(l.id)} isNext={l.topics.some((t) => t.id === nextId)} isLive={here.some((lc) => lc.status === 'live')}>
             {here.length > 0 && (
               <>
                 <Caption>Live now</Caption>
@@ -101,7 +103,7 @@ function Items({ courseId, subject: s, nextId }: { courseId: string; subject: Le
               ))}
               {l.topics.length === 0 && <li className="px-4 py-3.5 text-ink-2 sm:px-5">No topics yet</li>}
             </ul>
-          </Group>
+          </LessonCard>
         )
       })}
       {s.lessons.length === 0 && <p className="text-ink-2">No lessons in this subject yet.</p>}
@@ -136,18 +138,43 @@ function Items({ courseId, subject: s, nextId }: { courseId: string; subject: Le
   )
 }
 
-function Group({ kind, label, title, side, children }: { kind: Kind; label?: string; title: string; side?: ReactNode; children?: ReactNode }) {
+type LessonProps = { number: number; lesson: LearnLesson; open?: boolean; /** Left out when it is locked. */ onToggle?: () => void; isNext?: boolean; isLive?: boolean; children?: ReactNode }
+
+/** One lesson. Closed, it still says how far they are and whether a class is running. */
+function LessonCard({ number, lesson: l, open = false, onToggle, isNext, isLive, children }: LessonProps) {
+  const done = l.topics.filter((t) => t.state === 'completed').length
+  const minutes = l.topics.reduce((sum, t) => sum + (t.minutes || 0), 0)
+  const note = onToggle
+    ? [l.topics.length ? `${done} of ${l.topics.length} ${l.topics.length === 1 ? 'topic' : 'topics'} done` : 'No topics yet', minutes ? spent(minutes * 60) : ''].filter(Boolean).join(' · ')
+    : `Finish ${l.locked_by} to open this`
+  const inside = (
+    <>
+      <StateMark state={l.state} number={number} />
+      <span className="min-w-0 flex-1">
+        <span className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs font-medium text-ink-2">
+          Lesson {number}
+          {isNext && <span className="rounded-full bg-link px-2 py-0.5 text-white">Continue here</span>}
+          {isLive && <Badge value="live" />}
+        </span>
+        <span className="block font-semibold break-words">{l.title}</span>
+        <span className="block text-sm font-normal text-ink-2">{note}</span>
+      </span>
+    </>
+  )
+  const head = 'flex w-full items-center gap-3 px-4 py-3 text-left font-sans sm:px-5'
   return (
-    <section className="overflow-hidden rounded-2xl border border-line bg-white">
-      <header className={`flex flex-wrap items-center gap-x-3 gap-y-1 bg-canvas px-4 py-3 sm:px-5 ${children ? 'border-b border-line' : ''}`}>
-        <KindTile kind={kind} />
-        <div className="min-w-0 flex-1">
-          {label && <p className="text-xs font-medium text-ink-2">{label}</p>}
-          <h4 className="font-semibold break-words">{title}</h4>
-        </div>
-        {side && <span className="flex items-center gap-1.5 text-sm text-ink-2">{side}</span>}
-      </header>
-      {children}
+    <section className={`overflow-hidden rounded-2xl border bg-white ${isNext ? 'border-link/50' : 'border-line'}`}>
+      <h4>
+        {onToggle ? (
+          <button type="button" aria-expanded={open} onClick={onToggle} className={`${head} transition-colors hover:bg-canvas ${open ? 'bg-canvas' : ''}`}>
+            {inside}
+            <Icon name="down" className={`size-5 shrink-0 text-ink-2 transition-transform ${open ? 'rotate-180' : ''}`} />
+          </button>
+        ) : (
+          <span className={`${head} bg-canvas`}>{inside}</span>
+        )}
+      </h4>
+      {open && <div className="unfold border-t border-line">{children}</div>}
     </section>
   )
 }

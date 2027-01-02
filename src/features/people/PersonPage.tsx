@@ -10,22 +10,23 @@ import { useApi } from '../../lib/query'
 import { useCan } from '../../lib/session'
 import type { Member } from '../../lib/types'
 import { EnrollForm } from '../enrollments/EnrollForm'
-import { EnrollmentList } from '../enrollments/EnrollmentList'
 import type { Kind } from './PeoplePage'
-import { pathOf, useStaffRoles } from './PeoplePage'
+import { pathOf } from './PeoplePage'
+import { StudentReport } from './StudentReport'
+import { TrainerReport } from './TrainerReport'
 
 function PersonPage({ kind }: { kind: Kind }) {
   const { id } = useParams()
   const base = `${pathOf(kind)}/${id}/`
   const query = useApi<Member>(base)
   const can = useCan()
-  const [open, setOpen] = useState<'edit' | 'role' | 'suspend' | 'enroll' | null>(null)
+  const [open, setOpen] = useState<'edit' | 'suspend' | 'enroll' | null>(null)
   const close = () => setOpen(null)
   return (
     <Loaded query={query}>
       {(m) => (
         <>
-          <Crumb to={pathOf(kind)}>{{ student: 'Students', trainer: 'Trainers', staff: 'Staff' }[kind]}</Crumb>
+          <Crumb to={pathOf(kind)}>{{ student: 'Students', trainer: 'Trainers' }[kind]}</Crumb>
           <PageHead
             title={
               <span className="flex flex-wrap items-center gap-4">
@@ -38,11 +39,6 @@ function PersonPage({ kind }: { kind: Kind }) {
             {m.status === 'invited' && can(`${kind}.create`) && (
               <button type="button" className="btn-plain" onClick={() => act(() => api.post(`${base}resend-invite/`), 'Invite sent again')}>
                 Resend invite
-              </button>
-            )}
-            {kind === 'staff' && can('role.assign') && can('role.view') && (
-              <button type="button" className="btn-plain" onClick={() => setOpen('role')}>
-                Change role
               </button>
             )}
             {can(`${kind}.suspend`) && m.status === 'active' && (
@@ -66,23 +62,7 @@ function PersonPage({ kind }: { kind: Kind }) {
               </button>
             )}
           </PageHead>
-          <div className="card mb-6">
-            <Details
-              items={[
-                ['Email', m.email],
-                ['Phone', m.phone],
-                ['Role', m.role],
-                ['Joined', date(m.joined_at)],
-                ['Added', date(m.created_at)],
-              ]}
-            />
-          </div>
-          {kind === 'student' && can('enrollment.view') && (
-            <>
-              <h2 className="mb-3 text-lg">Enrolments</h2>
-              <EnrollmentList fixed={{ student: m.id }} hide="student" empty="Not enrolled in any course yet." />
-            </>
-          )}
+          {kind === 'student' ? <StudentReport id={m.id} about={<About member={m} />} /> : <TrainerReport id={m.id} about={<About member={m} />} />}
           {open === 'edit' && (
             <FormModal
               title="Edit details"
@@ -116,7 +96,6 @@ function PersonPage({ kind }: { kind: Kind }) {
               <p>They are signed out at once and cannot sign in again until you activate them.</p>
             </FormModal>
           )}
-          {open === 'role' && <ChangeRole member={m} onClose={close} />}
           {open === 'enroll' && <EnrollForm student={{ value: m.id, label: m.full_name }} onClose={close} />}
         </>
       )}
@@ -124,25 +103,21 @@ function PersonPage({ kind }: { kind: Kind }) {
   )
 }
 
-function ChangeRole({ member, onClose }: { member: Member; onClose: () => void }) {
-  const roles = useStaffRoles()
-  if (!roles) return null
+function About({ member: m }: { member: Member }) {
   return (
-    <FormModal
-      title="Change role"
-      submit="Change role"
-      onClose={onClose}
-      values={{ role: member.role_id }}
-      fields={[{ name: 'role', label: 'Role', type: 'select', required: true, options: roles }]}
-      onSubmit={async (data) => {
-        await api.post(`/staff/${member.id}/assign-role/`, data)
-        onClose()
-        await saved('Role changed')
-      }}
-    />
+    <div className="card mb-6">
+      <Details
+        items={[
+          ['Email', m.email],
+          ['Phone', m.phone],
+          ['Role', m.role],
+          ['Joined', date(m.joined_at)],
+          ['Added', date(m.created_at)],
+        ]}
+      />
+    </div>
   )
 }
 
 export const student = () => <PersonPage kind="student" />
 export const trainer = () => <PersonPage kind="trainer" />
-export const staff = () => <PersonPage kind="staff" />

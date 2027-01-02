@@ -3,6 +3,7 @@ import { useEffect, useId, useState } from 'react'
 import type { DefaultValues, FieldValues, Path } from 'react-hook-form'
 import { Controller, useForm } from 'react-hook-form'
 import { ApiError, messageOf } from '../lib/api'
+import type { Choice } from '../lib/choices'
 import type { Option } from '../lib/types'
 import { Icon } from './icons'
 import { Picker } from './Picker'
@@ -12,7 +13,7 @@ import { Modal } from './ui'
 export type Field = {
   name: string
   label: string
-  type?: 'text' | 'email' | 'tel' | 'password' | 'number' | 'color' | 'textarea' | 'select' | 'checkbox' | 'picker' | 'file' | 'rich' | 'datetime' | 'choices'
+  type?: 'text' | 'email' | 'tel' | 'password' | 'number' | 'color' | 'textarea' | 'select' | 'checkbox' | 'picker' | 'file' | 'rich' | 'datetime' | 'date' | 'time' | 'choices'
   required?: boolean
   help?: string
   options?: Option[]
@@ -20,10 +21,21 @@ export type Field = {
   groups?: { label: string; options: Option[] }[]
   /** For pickers: the list to search, and how to show each row. */
   source?: string
-  option?: (row: never) => Option
+  option?: (row: never) => Choice
+  /** For pickers: the name of the value it starts with, when known. */
+  shown?: string
+  /** For pickers: what choosing nothing is called. */
+  none?: string
+  /** For pickers: other fields to empty when this one changes. */
+  clears?: string[]
+  /** For pickers: the whole row that was chosen. */
+  onPick?: (row: never) => void
   autoComplete?: string
   min?: number
   step?: string
+  /** For files: the types to choose from, a CSV when left out, and whether there can be several. */
+  accept?: string
+  multiple?: boolean
 }
 
 type Props<T extends FieldValues> = {
@@ -47,7 +59,7 @@ function local(iso: string | null): string {
 
 /** One form used everywhere. Errors from the server appear under the right field. */
 export function Form<T extends FieldValues = FieldValues>(props: Props<T>) {
-  const { register, control, handleSubmit, watch, setError, formState } = useForm<T>({
+  const { register, control, handleSubmit, watch, setError, setValue, formState } = useForm<T>({
     defaultValues: props.values,
     shouldUnregister: true,
   })
@@ -156,7 +168,21 @@ export function Form<T extends FieldValues = FieldValues>(props: Props<T>) {
                 control={control}
                 rules={rules}
                 render={({ field }) => (
-                  <Picker id={id} source={f.source!} option={f.option!} onChange={field.onChange} invalid={!!error} />
+                  <Picker
+                    key={f.source}
+                    {...common}
+                    ref={field.ref}
+                    source={f.source!}
+                    option={f.option!}
+                    shown={f.shown}
+                    none={f.required ? undefined : (f.none ?? 'None')}
+                    value={field.value ?? ''}
+                    onChange={(value, row) => {
+                      field.onChange(value)
+                      if (row) f.onPick?.(row)
+                      if (value !== field.value) for (const other of f.clears ?? []) setValue(other as Path<T>, '' as never)
+                    }}
+                  />
                 )}
               />
             ) : f.type === 'password' ? (
@@ -167,8 +193,9 @@ export function Form<T extends FieldValues = FieldValues>(props: Props<T>) {
                 autoComplete={f.autoComplete ?? 'off'}
                 min={f.min}
                 step={f.step}
-                accept={f.type === 'file' ? '.csv,text/csv' : undefined}
-                className={f.type === 'color' ? 'h-11 w-24 rounded-xl border border-line bg-white p-1' : 'input'}
+                accept={f.type === 'file' ? (f.accept ?? '.csv,text/csv') : undefined}
+                multiple={f.multiple}
+                className={f.type === 'color' ? 'h-11 w-24 rounded-xl border border-line bg-white p-1' : f.type === 'date' || f.type === 'time' ? 'input sm:w-auto' : 'input'}
                 {...common}
                 {...register(name, rules)}
               />
